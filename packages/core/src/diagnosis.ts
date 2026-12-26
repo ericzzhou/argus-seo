@@ -3,6 +3,7 @@
 
 import { runCrawlie, runCrawlieCrawl } from "./crawlie.js";
 import { checkPageJsonLd, type JsonLdCheckResult } from "./jsonld.js";
+import { checkPageSsr, type SsrCheckResult } from "./ssr.js";
 import type {
   CrawlieIssue,
   CrawliePage,
@@ -236,6 +237,7 @@ function diagnosePage(
   allIssues: CrawlieIssue[],
   targetStatus: Map<string, number>,
   jsonLd?: JsonLdCheckResult,
+  ssr?: SsrCheckResult,
 ): DiagnosisPage {
   const url = page.url ?? "";
   const pageUrls = new Set([page.url, page.finalUrl].filter((v): v is string => Boolean(v)));
@@ -368,6 +370,7 @@ function diagnosePage(
 
   // JSON-LD 字段级检查（诊断层自己抓原始 HTML 补充）
   if (jsonLd && jsonLd.issues.length > 0) out.push(...jsonLd.issues);
+  if (ssr?.issue) out.push(ssr.issue);
   out.sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level]);
 
   const passed: string[] = [];
@@ -383,7 +386,13 @@ function diagnosePage(
   if (canonicalIsCleanVariant) passed.push("canonical 指向干净 URL（已去掉 URL 参数）");
   else if (selfCanonical(page)) passed.push("canonical 自引用");
   if (!noindex) passed.push("meta robots 未设 noindex");
-  if ((page.wordCount ?? 0) > 100) passed.push(`SSR 正文（${page.wordCount} 词）`);
+  if (ssr?.checked) {
+    if (!ssr.issue) {
+      passed.push(`正文已 SSR（原始 HTML ${ssr.rawWords} 词 / 渲染后 ${ssr.renderedWords} 词）`);
+    }
+  } else if ((page.wordCount ?? 0) > 100) {
+    passed.push(`SSR 正文（${page.wordCount} 词）`);
+  }
   if ((page.invalidJsonld ?? 0) === 0) passed.push("JSON-LD 可解析");
   if (Array.isArray(page.schemaTypes) && page.schemaTypes.length > 0) {
     passed.push(`结构化数据（${page.schemaTypes.length} 种类型）`);
@@ -454,6 +463,8 @@ export async function buildDiagnosis(
   ];
   const targetStatus = new Map<string, number>();
   const jsonLdResults = new Map<string, JsonLdCheckResult>();
+  const ssrResults = new Map<string, SsrCheckResult>();
+  const ssrPages = pages.filter((p) => p.status === 200 && Boolean(p.url));
   await Promise.all([
     ...brokenTargets.map(async (target) => {
       targetStatus.set(target, await verifyUrl(target));
@@ -466,15 +477,33 @@ export async function buildDiagnosis(
       if (!hasSchema) return;
       jsonLdResults.set(url, await checkPageJsonLd(url));
     }),
+    runWithConcurrency(ssrPages, 2, async (p) => {
+      const url = p.url ?? "";
+      ssrResults.set(url, await checkPageSsr(url, p.wordCount));
+    }),
   ]);
 
   return {
     generatedAt: new Date().toISOString(),
-    pages: pages.map((p) => diagnosePage(p, allIssues, targetStatus, jsonLdResults.get(p.url ?? ""))),
+    pages: pages.map((p) => {
+      const url = p.url ?? "";
+      return diagnosePage(p, allIssues, targetStatus, jsonLdResults.get(url), ssrResults.get(url));
+    }),
     crawlieRawPath: options.crawlieRawPath,
     crawlieSummary: raw.summary,
     crawlieAgent: raw.agent,
   };
+}
+
+async function runWithConcurrency<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(Math.max(limit, 1), items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
 }
 
 export async function diagnoseUrls(urls: string[], options: DiagnoseOptions = {}): Promise<DiagnosisReport> {

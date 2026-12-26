@@ -25,7 +25,7 @@ web/               React + Vite 轻量界面
 npm install
 ```
 
-需要 Node.js 20+。`crawlie` 默认通过 `npx -y crawlie` 调用；也可用 `--crawlie-bin` 指定本地二进制。
+需要 Node.js 20+。`crawlie` 默认通过 `npx -y crawlie` 调用；也可用 `--crawlie-bin` 指定本地二进制。正文 SSR 检查使用本机 `ego-browser`（ego lite），未安装时该检查自动跳过。
 
 ## 开发 / 启动
 
@@ -81,6 +81,7 @@ CLI 支持 `--fail-on error|warn` 用于 CI。
 - **软 404 合并**：`noindex` + canonical 指向别处 + 无 H1 / Title 极短 → 一条「疑似软 404」
 - **结构化数据推荐字段**按类型合并为一条，不平铺 100+ 条
 - **JSON-LD 字段级检查**：对含 JSON-LD 的页面额外抓一次原始 HTML，检查「图片/logo 不是绝对 https 地址」「URL 带 `track` / `utm_*` / `sort` 等参数」「独立 block 缺 `@context`」三类问题
+- **正文 SSR 检查**：用本机 ego-browser 渲染页面并等正文稳定，对比原始 HTML 与渲染后的正文词数；渲染后多 ≥150 词且 ≥1.5 倍判为「正文依赖 JavaScript 渲染」（阻断问题）
 - 规则中文说明在 `RULE_ZH`，未收录的规则回退到 crawlie 英文标题
 
 ## 当前不覆盖（后续按需补）
