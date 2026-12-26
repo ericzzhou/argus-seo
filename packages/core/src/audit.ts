@@ -561,6 +561,14 @@ const VARIANT_DEFS: Array<{ label: string; params: Record<string, string> }> = [
   { label: "utm", params: { utm_source: "google", utm_medium: "cpc", utm_campaign: "argus_test" } },
   { label: "track", params: { track: "argus-test" } },
   { label: "combined", params: { utm_source: "newsletter", utm_medium: "email", utm_campaign: "argus_test", track: "argus-test" } },
+  { label: "sort", params: { sort: "price_asc" } },
+  { label: "sort+utm", params: { sort: "price_asc", utm_source: "google", utm_medium: "cpc", utm_campaign: "argus_test" } },
+  { label: "sort+track", params: { sort: "price_asc", track: "argus-test" } },
+  { label: "sort+combined", params: { sort: "price_asc", utm_source: "newsletter", utm_medium: "email", utm_campaign: "argus_test", track: "argus-test" } },
+  { label: "sort_by", params: { sort_by: "3" } },
+  { label: "sort_by+utm", params: { sort_by: "3", utm_source: "google", utm_medium: "cpc", utm_campaign: "argus_test" } },
+  { label: "sort_by+track", params: { sort_by: "3", track: "argus-test" } },
+  { label: "sort_by+combined", params: { sort_by: "3", utm_source: "newsletter", utm_medium: "email", utm_campaign: "argus_test", track: "argus-test" } },
 ];
 
 function isTrackingKey(key: string): boolean {

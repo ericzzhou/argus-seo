@@ -70,11 +70,11 @@ CLI 支持 `--fail-on error|warn` 用于 CI。
 
 ### 变种 URL 验证
 
-除原始干净 URL 外，默认自动追加 3 个变种 URL 并对比验证：
+除原始干净 URL 外，默认自动追加 11 个变种 URL 并对比验证：
 
-- `utm`：`?utm_source=google&utm_medium=cpc&utm_campaign=argus_test`
-- `track`：`?track=argus-test`
-- `combined`：utm + track 组合参数
+- 跟踪参数：`utm`、`track`、`combined`
+- 排序参数：`sort=price_asc`、`sort_by=3`
+- 排序 + 跟踪组合：`sort+utm`、`sort+track`、`sort+combined`、`sort_by+utm`、`sort_by+track`、`sort_by+combined`
 
 通用规则 `V01–V06` 验证：
 
