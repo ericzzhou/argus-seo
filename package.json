@@ -1,7 +1,7 @@
 {
   "name": "argus-seo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -15,11 +15,71 @@
     "build:web": "npm --workspace web run build",
     "cli": "tsx packages/cli/src/index.ts",
     "serve": "tsx packages/cli/src/index.ts serve",
-    "typecheck": "tsc -p tsconfig.base.json --noEmit"
+    "typecheck": "tsc -p tsconfig.base.json --noEmit",
+    "desktop:build": "node desktop/build.mjs",
+    "desktop:dev": "node desktop/build.mjs && electron .",
+    "desktop:dist": "node desktop/build.mjs && electron-builder",
+    "desktop:publish": "node desktop/build.mjs && electron-builder --publish always"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "crawlie": "^1.0.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
+  },
+  "main": "desktop/dist/main.cjs",
+  "description": "Argus SEO 诊断（crawlie 采集 + 中文诊断层）",
+  "author": "Eric Zhou",
+  "build": {
+    "appId": "com.ericzzhou.argus",
+    "productName": "Argus",
+    "directories": {
+      "output": "desktop/release",
+      "buildResources": "desktop/resources"
+    },
+    "files": [
+      "desktop/dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "web/dist",
+        "to": "web"
+      },
+      {
+        "from": "desktop/vendor",
+        "to": "bin"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "artifactName": "${productName}-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ericzzhou",
+        "repo": "argus-seo"
+      }
+    ]
   }
 }

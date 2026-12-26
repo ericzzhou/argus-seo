@@ -448,7 +448,7 @@ function diagnosePage(
 
 export async function buildDiagnosis(
   raw: CrawlieRaw,
-  options: { crawlieRawPath?: string } = {},
+  options: { crawlieRawPath?: string; ssrRenderer?: (url: string) => Promise<number | null> } = {},
 ): Promise<DiagnosisReport> {
   const pages = raw.pages ?? [];
   const allIssues = raw.issues ?? [];
@@ -479,7 +479,7 @@ export async function buildDiagnosis(
     }),
     runWithConcurrency(ssrPages, 2, async (p) => {
       const url = p.url ?? "";
-      ssrResults.set(url, await checkPageSsr(url, p.wordCount));
+      ssrResults.set(url, await checkPageSsr(url, p.wordCount, { renderer: options.ssrRenderer }));
     }),
   ]);
 
@@ -516,7 +516,10 @@ export async function diagnoseUrls(urls: string[], options: DiagnoseOptions = {}
   if (!crawlie) {
     throw new Error("crawlie 执行失败，请确认已安装 crawlie，或使用 --crawlie-bin 指定路径");
   }
-  return buildDiagnosis((crawlie.raw ?? {}) as CrawlieRaw, { crawlieRawPath: crawlie.rawPath });
+  return buildDiagnosis((crawlie.raw ?? {}) as CrawlieRaw, {
+    crawlieRawPath: crawlie.rawPath,
+    ssrRenderer: options.ssrRenderer,
+  });
 }
 
 /** 整站爬取（`crawlie crawl`）后生成同一套诊断报告。 */
@@ -536,7 +539,10 @@ export async function diagnoseCrawl(url: string, options: CrawlOptions = {}): Pr
   if (!crawlie) {
     throw new Error("crawlie 执行失败，请确认已安装 crawlie，或使用 --crawlie-bin 指定路径");
   }
-  return buildDiagnosis((crawlie.raw ?? {}) as CrawlieRaw, { crawlieRawPath: crawlie.rawPath });
+  return buildDiagnosis((crawlie.raw ?? {}) as CrawlieRaw, {
+    crawlieRawPath: crawlie.rawPath,
+    ssrRenderer: options.ssrRenderer,
+  });
 }
 
 // ---------------------------------------------------------------------------

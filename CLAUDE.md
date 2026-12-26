@@ -68,6 +68,14 @@ Prerequisites: Node.js 20+, and `crawlie` (invoked with `npx -y crawlie audit`; 
 
 The React UI (`web/src/`) is built with Mantine 9 (`@mantine/core`, `@tabler/icons-react`) with built-in light/dark color scheme; it mirrors the crawlie desktop app in Chinese: sidebar (新建检查 / 历史报告 / 设置), StartView (单页 / URL 列表 / 整站爬取 + advanced options), ResultsView (概览 / 问题 / 页面 tabs, filters, page detail), ReportsView (saved reports + compare/diff), SettingsView (dark mode + defaults in localStorage). It only calls these APIs and contains no rule logic.
 
+## Desktop client (Electron)
+
+- `desktop/main.ts` — Electron main process: bundles `packages/cli/src/server.ts` via esbuild (`desktop/build.mjs` → `desktop/dist/main.cjs`), picks a free localhost port, starts the Hono API with `ServerConfig` (`webDist`, `reportsDir`, `crawlieOutDir`, `crawlieBin`, `ssrRenderer`), opens a BrowserWindow, and wires `electron-updater` (GitHub Releases, owner `ericzzhou`, repo `argus-seo`) with IPC events `updater:status` / `updater:check` / `updater:install` / `app:version`.
+- `desktop/preload.cjs` exposes `window.argusUpdater` (`getStatus`, `getVersion`, `onStatus`, `check`, `install`); the web UI (`web/src/components/UpdateBanner.tsx`, SettingsView) subscribes to it. Browser mode has no `window.argusUpdater`.
+- Packaged app: resources contain `web/` (web/dist) and `bin/crawlie` (vendored by `desktop/build.mjs`); reports/raw JSON live under `app.getPath("userData")`. Dev mode uses repo `web/dist` and `out/`.
+- In Electron, `ssrRenderer` uses a hidden BrowserWindow to measure rendered word count, so `ego-browser` is not needed on end-user machines.
+- Commands: `npm run desktop:dev`, `npm run desktop:dist` (electron-builder → `desktop/release/`), `npm run desktop:publish` (needs `GH_TOKEN`). Root `package.json` holds the `build` (electron-builder) config and `main: desktop/dist/main.cjs`. Auto-update on macOS needs code signing.
+
 ## Conventions
 
 - ESM throughout (`"type": "module"`); relative imports in core use `.js` extensions even in `.ts` source files. Workspace packages are imported by name (`@argus/core`).

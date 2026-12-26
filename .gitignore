@@ -36,3 +36,7 @@ Thumbs.db
 .cache/
 *.local
 *.pid
+# desktop build artifacts
+desktop/dist/
+desktop/vendor/
+desktop/release/

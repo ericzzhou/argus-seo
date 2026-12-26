@@ -25,10 +25,18 @@ const MIME: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
-const here = fileURLToPath(new URL(".", import.meta.url));
-const defaultWebDist = path.resolve(here, "../../../web/dist");
-const defaultCrawlieOutDir = path.resolve(here, "../../../out/crawlie");
-const defaultReportsDir = path.resolve(here, "../../../out/reports");
+let cachedDefaults: { webDist: string; crawlieOutDir: string; reportsDir: string } | null = null;
+function getDefaults() {
+  if (!cachedDefaults) {
+    const here = fileURLToPath(new URL(".", import.meta.url));
+    cachedDefaults = {
+      webDist: path.resolve(here, "../../../web/dist"),
+      crawlieOutDir: path.resolve(here, "../../../out/crawlie"),
+      reportsDir: path.resolve(here, "../../../out/reports"),
+    };
+  }
+  return cachedDefaults;
+}
 
 function slugOf(url: string): string {
   try {
@@ -44,7 +52,23 @@ function clampInt(v: unknown, fallback: number, min: number, max: number): numbe
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
-export function createApp(webDist = defaultWebDist, reportsDir = defaultReportsDir): Hono {
+export interface ServerConfig {
+  webDist?: string;
+  reportsDir?: string;
+  crawlieOutDir?: string;
+  crawlieBin?: string;
+  ssrRenderer?: (url: string) => Promise<number | null>;
+}
+
+export function createApp(config: ServerConfig = {}): Hono {
+  const needDefaults = !config.webDist || !config.reportsDir || !config.crawlieOutDir;
+  const defaults = needDefaults ? getDefaults() : null;
+  const webDist = config.webDist ?? defaults!.webDist;
+  const reportsDir = config.reportsDir ?? defaults!.reportsDir;
+  const crawlieOutDir = config.crawlieOutDir ?? defaults!.crawlieOutDir;
+  const crawlieBin = config.crawlieBin ?? process.env.ARGUS_CRAWLIe_BIN;
+  const ssrRenderer = config.ssrRenderer;
+
   const app = new Hono();
   const store = new ReportStore(reportsDir);
 
@@ -73,12 +97,14 @@ export function createApp(webDist = defaultWebDist, reportsDir = defaultReportsD
     try {
       const probeBots = Boolean(body.probeBots);
       const prefix = mode === "crawl" ? "crawl-" : "";
-      const crawlieRawPath = path.join(defaultCrawlieOutDir, `${prefix}${slugOf(urls[0])}-${Date.now()}.json`);
+      const crawlieRawPath = path.join(crawlieOutDir, `${prefix}${slugOf(urls[0])}-${Date.now()}.json`);
       let report: DiagnosisReport;
       if (mode === "crawl") {
         report = await diagnoseCrawl(urls[0], {
           probeBots,
           crawlieRawPath,
+          crawlieBin,
+          ssrRenderer,
           maxPages: clampInt(body.maxPages, 50, 1, 200),
           maxDepth: clampInt(body.maxDepth, 4, 1, 10),
           render: Boolean(body.render),
@@ -86,7 +112,7 @@ export function createApp(webDist = defaultWebDist, reportsDir = defaultReportsD
           useSitemap: false,
         });
       } else {
-        report = await diagnoseUrls(urls, { probeBots, crawlieRawPath });
+        report = await diagnoseUrls(urls, { probeBots, crawlieRawPath, crawlieBin, ssrRenderer });
       }
       const saved = store.save(report);
       const meta = reportMeta(saved);
@@ -167,9 +193,9 @@ export function createApp(webDist = defaultWebDist, reportsDir = defaultReportsD
   return app;
 }
 
-export function startServer(port = 4317, host = "127.0.0.1", webDist = defaultWebDist): void {
-  const app = createApp(webDist);
-  serve({ fetch: app.fetch, port, hostname: host }, (info) => {
+export function startServer(port = 4317, host = "127.0.0.1", config: ServerConfig = {}) {
+  const app = createApp(config);
+  return serve({ fetch: app.fetch, port, hostname: host }, (info) => {
     console.log(`argus server running at http://${host}:${info.port}`);
   });
 }

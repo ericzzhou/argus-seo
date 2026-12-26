@@ -85,12 +85,14 @@ export interface DiagnoseOptions {
   crawlieBin?: string;
   probeBots?: boolean;
   crawlieRawPath?: string;
+  ssrRenderer?: (url: string) => Promise<number | null>;
 }
 
 export interface CrawlOptions {
   crawlieBin?: string;
   probeBots?: boolean;
   crawlieRawPath?: string;
+  ssrRenderer?: (url: string) => Promise<number | null>;
   maxPages?: number;
   maxDepth?: number;
   render?: boolean;

@@ -12,11 +12,15 @@
 ```text
 packages/
   core/src/
-    crawlie.ts     调用 crawlie CLI
+    crawlie.ts     调用 crawlie CLI（audit / crawl）
     diagnosis.ts   诊断层：规则策略、中文说明、按根因合并、报告输出
+    jsonld.ts      JSON-LD 字段级检查
+    ssr.ts         正文 SSR 检查（原始 HTML vs 渲染后词数）
+    reports.ts     报告存储与前后对比
     types.ts
   cli/src/         argus CLI + 本地 Hono Web 服务
 web/               React + Vite + Mantine 界面
+desktop/           Electron 桌面客户端（main / preload / 打包与自动更新）
 ```
 
 ## 安装
@@ -124,6 +128,35 @@ npm run serve -- --port 4317
 - `DELETE /api/reports/:id` → 删除报告
 
 前端只调用 API，不包含规则逻辑。
+
+## 桌面客户端（Electron）
+
+打包成可分发的桌面应用，内置 Web 前端、本地 API 服务和 `crawlie` 二进制；正文 SSR 检查用 Electron 内置隐藏窗口渲染，不依赖 ego-browser。
+
+```bash
+# 本地开发运行（先构建 web + 主进程 bundle，再起 Electron）
+npm run desktop:dev
+
+# 打包当前平台安装包，产物在 desktop/release/
+# macOS 生成 Argus-<version>-<arch>.dmg、Argus-<version>-<arch>.zip、latest-mac.yml
+npm run desktop:dist
+
+# 打包并发布到 GitHub Releases（需要 GH_TOKEN）
+GH_TOKEN=... npm run desktop:publish
+```
+
+桌面端数据目录（历史报告、crawlie 原始 JSON）：
+- macOS：`~/Library/Application Support/argus-seo/{reports,crawlie}`
+- Windows：`%APPDATA%/argus-seo/{reports,crawlie}`
+
+### 自动更新
+
+- 应用启动约 3 秒后、之后每 6 小时检查一次 GitHub Releases（`ericzzhou/argus-seo`），也可在「设置 → 检查更新」手动触发
+- 发现新版本会自动后台下载：页面顶部横幅显示下载进度；下载完成后弹窗 + 顶部横幅提示「立即重启更新」
+- 更新机制基于 `electron-updater` + GitHub Releases，依赖 electron-builder 生成的 `latest-mac.yml`（macOS）和 `Argus-<version>-<arch>.zip`
+- 发新版本步骤：改根 `package.json` 的 `version` → 重新打包 → 在 GitHub 创建 Release，把 `Argus-<version>-<arch>.zip`、`.dmg`、`latest-mac.yml` 作为 Release assets 上传（或直接用 `npm run desktop:publish` 自动上传）
+- **macOS 注意**：自动更新（Squirrel）要求应用已用 Developer ID 签名；未签名构建只能手动下载安装包，且首次打开需右键 → 打开。配置签名证书（`CSC_LINK` / `CSC_KEY_PASSWORD` 或钥匙串里的 Developer ID）后 electron-builder 会自动签名
+- Windows/Linux 的 electron-builder 配置已写好（`win` / `linux` target），需在对应平台打包
 
 ## 验证
 

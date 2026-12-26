@@ -104,10 +104,19 @@ await task.finish({ keep: [] });
 export async function checkPageSsr(
   url: string,
   rawWordCount: unknown,
-  bin = process.env.EGO_BROWSER_BIN ?? "ego-browser",
+  options: { bin?: string; renderer?: (url: string) => Promise<number | null> } = {},
 ): Promise<SsrCheckResult> {
   const rawWords = numberOrZero(rawWordCount);
-  const renderedWords = await renderWords(url, bin);
+  let renderedWords: number | null;
+  if (options.renderer) {
+    try {
+      renderedWords = await options.renderer(url);
+    } catch {
+      renderedWords = null;
+    }
+  } else {
+    renderedWords = await renderWords(url, options.bin ?? process.env.EGO_BROWSER_BIN ?? "ego-browser");
+  }
   if (renderedWords === null) return { checked: false, rawWords, renderedWords: 0 };
 
   const added = renderedWords - rawWords;

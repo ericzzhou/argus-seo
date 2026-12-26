@@ -26,6 +26,7 @@ import { RunningView } from "./views/RunningView";
 import { ResultsView } from "./views/ResultsView";
 import { ReportsView } from "./views/ReportsView";
 import { SettingsView } from "./views/SettingsView";
+import { UpdateBanner } from "./components/UpdateBanner";
 
 type Phase =
   | { name: "start" }
@@ -142,6 +143,7 @@ export default function App() {
 
       <AppShell.Main>
         <Container size={1120} px="xl" py="xl">
+          <UpdateBanner />
           {phase.name === "start" && <StartView onStart={start} initial={lastPayload} />}
           {phase.name === "running" && <RunningView target={phase.target} startedAt={phase.startedAt} />}
           {phase.name === "result" && (

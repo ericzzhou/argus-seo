@@ -1,17 +1,78 @@
-import { useState } from "react";
-import { Box, Group, NumberInput, Paper, Stack, Switch, Text, useMantineColorScheme } from "@mantine/core";
+import { useEffect, useState } from "react";
+import {
+  Box,
+  Button,
+  Group,
+  NumberInput,
+  Paper,
+  Stack,
+  Switch,
+  Text,
+  useMantineColorScheme,
+} from "@mantine/core";
+import { IconRefresh } from "@tabler/icons-react";
 import { getSettings, saveSettings, type ArgusSettings } from "../settings";
+import type { UpdaterStatus } from "../updater";
+
+function describeStatus(s: UpdaterStatus | null): string {
+  if (!s) return "有新版本时会自动下载，并在页面顶部提示。";
+  switch (s.state) {
+    case "checking":
+      return "正在检查更新…";
+    case "not-available":
+      return "已是最新版本。";
+    case "available":
+      return `发现新版本 v${s.version}，正在后台下载…`;
+    case "downloading":
+      return `正在下载新版本${s.version ? ` v${s.version}` : ""}（${s.percent}%）`;
+    case "downloaded":
+      return `新版本 v${s.version} 已下载，重启即可更新。`;
+    case "error":
+      return `检查更新失败：${s.message ?? "未知错误"}`;
+    case "dev":
+      return s.message ?? "开发模式不检查更新";
+    default:
+      return "有新版本时会自动下载，并在页面顶部提示。";
+  }
+}
 
 export function SettingsView() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const dark = colorScheme === "dark";
   const [settings, setSettings] = useState<ArgusSettings>(() => getSettings());
+  const [updaterStatus, setUpdaterStatus] = useState<UpdaterStatus | null>(null);
+  const [appVersion, setAppVersion] = useState<string>("");
+
+  useEffect(() => {
+    const updater = typeof window !== "undefined" ? window.argusUpdater : undefined;
+    if (!updater) return;
+    let cancelled = false;
+    updater
+      .getStatus()
+      .then((s) => {
+        if (!cancelled) setUpdaterStatus(s);
+      })
+      .catch(() => {});
+    updater
+      .getVersion?.()
+      .then((v) => {
+        if (!cancelled) setAppVersion(v);
+      })
+      .catch(() => {});
+    const off = updater.onStatus((s) => setUpdaterStatus(s));
+    return () => {
+      cancelled = true;
+      off();
+    };
+  }, []);
 
   function patch(p: Partial<ArgusSettings>) {
     const next = { ...settings, ...p };
     setSettings(next);
     saveSettings(next);
   }
+
+  const updater = typeof window !== "undefined" ? window.argusUpdater : undefined;
 
   return (
     <Box maw={720}>
@@ -49,7 +110,9 @@ export function SettingsView() {
                 min={1}
                 max={200}
                 value={settings.maxPages}
-                onChange={(v) => patch({ maxPages: Math.max(1, Math.min(200, typeof v === "number" ? v : Number(v) || 1)) })}
+                onChange={(v) =>
+                  patch({ maxPages: Math.max(1, Math.min(200, typeof v === "number" ? v : Number(v) || 1)) })
+                }
                 styles={{ input: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" } }}
               />
               <NumberInput
@@ -57,7 +120,9 @@ export function SettingsView() {
                 min={1}
                 max={10}
                 value={settings.maxDepth}
-                onChange={(v) => patch({ maxDepth: Math.max(1, Math.min(10, typeof v === "number" ? v : Number(v) || 1)) })}
+                onChange={(v) =>
+                  patch({ maxDepth: Math.max(1, Math.min(10, typeof v === "number" ? v : Number(v) || 1)) })
+                }
                 styles={{ input: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" } }}
               />
             </Group>
@@ -76,6 +141,37 @@ export function SettingsView() {
           </Stack>
         </Paper>
 
+        {updater && (
+          <Paper withBorder radius="md" p="lg">
+            <Text fw={600} mb="xs">
+              更新
+            </Text>
+            <Group gap="sm" align="center">
+              <Button
+                size="xs"
+                variant="default"
+                leftSection={<IconRefresh size={14} />}
+                onClick={() => updater.check()}
+              >
+                检查更新
+              </Button>
+              {appVersion && (
+                <Text size="xs" c="dimmed">
+                  当前版本 v{appVersion}
+                </Text>
+              )}
+            </Group>
+            <Text size="sm" c="dimmed" mt="sm">
+              {describeStatus(updaterStatus)}
+            </Text>
+            {updaterStatus?.state === "downloaded" && (
+              <Button size="xs" color="green" mt="sm" onClick={() => updater.install()}>
+                立即重启更新
+              </Button>
+            )}
+          </Paper>
+        )}
+
         <Paper withBorder radius="md" p="lg">
           <Text fw={600} mb="xs">
             关于
@@ -84,7 +180,7 @@ export function SettingsView() {
             Argus 用 crawlie CLI 做采集和通用检查，再通过中文诊断层输出结论：结论 → 需要关注 → 已通过。
           </Text>
           <Text size="sm" c="dimmed" lh={1.65}>
-            设置保存在当前浏览器本地；历史报告保存在本机 <code>out/reports/</code>。
+            设置保存在当前浏览器本地；历史报告保存在本机，桌面端位于应用数据目录。
           </Text>
         </Paper>
       </Stack>
