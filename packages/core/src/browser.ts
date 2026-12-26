@@ -18,7 +18,12 @@ export async function collectRendered(
   const js = `
 const task = await createTaskSpace("${taskName}");
 const page = task.page("p1");
-await page.goto(${JSON.stringify(url)});
+try {
+  await page.goto(${JSON.stringify(url)});
+} catch (e) {
+  // 重页面可能 load 超时，但 DOM 已进入 interactive；继续读取当前 Page
+  try { await page.waitForFunction(() => document.readyState !== "loading", undefined, { timeout: 3000 }); } catch (_) {}
+}
 const data = await page.evaluate(() => {
   const metaContent = (name) => {
     const el = document.querySelector('meta[name="' + name + '"]');

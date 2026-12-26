@@ -128,10 +128,27 @@ export interface AuditSummary {
   conclusion: string;
 }
 
+export interface PaginationInfo {
+  checked: boolean;
+  pageNumbers: string[];
+  page2Url?: string;
+  page2Status?: number;
+  page2Title?: string;
+  page2MetaDescriptionLen?: number;
+  page2H1Count?: number;
+  page2Canonical?: string;
+  page2JsonLdCount?: number;
+  page2JsonLdTypes?: string[];
+  page2CardCount?: number;
+  page2ItemsChanged?: boolean;
+  error?: string;
+}
+
 export interface AuditResult {
   summary: AuditSummary;
   findings: Finding[];
   browser?: BrowserResult;
+  pagination?: PaginationInfo;
   crawlieSummary?: unknown;
 }
 

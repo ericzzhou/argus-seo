@@ -41,10 +41,26 @@ interface BrowserResult {
   screenshotDataUrl?: string;
 }
 
+interface PaginationInfo {
+  checked: boolean;
+  pageNumbers: string[];
+  page2Url?: string;
+  page2Status?: number;
+  page2Title?: string;
+  page2MetaDescriptionLen?: number;
+  page2H1Count?: number;
+  page2Canonical?: string;
+  page2JsonLdCount?: number;
+  page2JsonLdTypes?: string[];
+  page2CardCount?: number;
+  page2ItemsChanged?: boolean;
+}
+
 interface AuditResult {
   summary: AuditSummary;
   findings: Finding[];
   browser?: BrowserResult;
+  pagination?: PaginationInfo;
 }
 
 type Filter = "ALL" | "ERROR" | "WARN" | "INFO";
@@ -196,6 +212,23 @@ export default function App() {
               </div>
             )}
           </section>
+
+          {result.pagination?.checked && (
+            <section className="panel" data-testid="pagination-panel">
+              <h2>分页验证</h2>
+              <div className="meta-grid">
+                <div><span className="meta-label">分页页码</span>{result.pagination.pageNumbers.join(", ")}</div>
+                <div><span className="meta-label">第 2 页 URL</span>{result.pagination.page2Url}</div>
+                <div><span className="meta-label">第 2 页 HTTP</span>{result.pagination.page2Status}</div>
+                <div><span className="meta-label">第 2 页商品数</span>{result.pagination.page2CardCount ?? 0}（内容变化：{String(result.pagination.page2ItemsChanged)}）</div>
+                <div><span className="meta-label">第 2 页 Title</span>{result.pagination.page2Title || "（空）"}</div>
+                <div><span className="meta-label">第 2 页 Meta Description</span>{result.pagination.page2MetaDescriptionLen ?? 0} 字符</div>
+                <div><span className="meta-label">第 2 页 H1 数量</span>{result.pagination.page2H1Count ?? 0}</div>
+                <div><span className="meta-label">第 2 页 Canonical</span>{result.pagination.page2Canonical || "（空）"}</div>
+                <div><span className="meta-label">第 2 页 JSON-LD</span>{result.pagination.page2JsonLdCount ?? 0} 个（{(result.pagination.page2JsonLdTypes ?? []).join(", ")}）</div>
+              </div>
+            </section>
+          )}
 
           {result.browser && (
             <section className="panel" data-testid="browser-panel">

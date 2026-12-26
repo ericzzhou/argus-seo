@@ -36,6 +36,11 @@ export const RULE_META: Record<string, RuleMeta> = {
   G70: { title: "非 https 资源", severity: "WARN", owner: "前端/数据", suggestion: "图片、脚本、样式链接统一使用 https://。" },
   G72: { title: "HTML/RSC 体积", severity: "INFO", owner: "前端", suggestion: "精简服务端传入客户端的冗余字段，减少 __next_f 载荷。" },
   G80: { title: "robots.txt 放行", severity: "ERROR", owner: "运维", suggestion: "调整 robots.txt 或 WAF 规则。" },
+  P01: { title: "分页器 SSR", severity: "ERROR", owner: "前端", suggestion: "分页器需在原始 HTML 输出真实 <a href=\"?page=N\"> 链接。" },
+  P02: { title: "第 2 页可访问且内容变化", severity: "ERROR", owner: "前端/后端", suggestion: "第 2 页应返回 200，并展示翻页后的商品列表。" },
+  P03: { title: "第 2 页 TDK/H1", severity: "ERROR", owner: "前端/后端", suggestion: "第 2 页需输出 Title、Meta Description 和唯一可见 H1。" },
+  P04: { title: "第 2 页 canonical", severity: "ERROR", owner: "前端/后端", suggestion: "第 2 页 canonical 应自引用且只保留 page 参数。" },
+  P05: { title: "第 2 页 JSON-LD", severity: "ERROR", owner: "后端 ec-seo", suggestion: "第 2 页需输出可解析的 JSON-LD，并保持与第 1 页一致的结构化数据。" },
   "C-BROKEN-LINK": { title: "失效外链", severity: "ERROR", owner: "前端/内容", suggestion: "修复无效链接或移除。" },
   "C-SOFT-404": { title: "疑似软 404（crawlie）", severity: "ERROR", owner: "前端/后端", suggestion: "无效页面返回 404/410。" },
   "C-SCHEMA-REQ": { title: "Schema 必填字段缺失", severity: "ERROR", owner: "后端 ec-seo", suggestion: "补齐 Schema 必填字段。" },
@@ -43,7 +48,7 @@ export const RULE_META: Record<string, RuleMeta> = {
   BR02: { title: "渲染后 H1 差异", severity: "WARN", owner: "前端", suggestion: "检查 H1 是否依赖 JS 渲染或被改写。" },
   BR03: { title: "渲染后 JSON-LD 差异", severity: "WARN", owner: "前端/后端", suggestion: "检查 JSON-LD 是否只在 JS 执行后注入或被改写。" },
   BR04: { title: "渲染后商品卡片差异", severity: "WARN", owner: "前端", suggestion: "检查商品卡片是否只在 JS 执行后出现。" },
-  BR00: { title: "浏览器复核失败", severity: "WARN", owner: "工具", suggestion: "确认 ego-browser 已安装并可正常打开页面。" },
+  BR00: { title: "浏览器复核失败", severity: "WARN", owner: "工具", suggestion: "查看错误详情和服务器日志；确认 ego-browser 可正常运行且未被占用。" },
 };
 
 export const CRAWLIE_KEEP_RULES: Record<string, string> = {

@@ -5,7 +5,7 @@ import { runCrawlie } from "./crawlie.js";
 import { collectRendered } from "./browser.js";
 import type {
   AuditOptions, AuditPlugin, AuditResult, AuditSummary, BrowserRendered, CrawlieIssue, CrawliePage,
-  Finding, ParsedPage, RawFetchResult, RuleMeta, Severity,
+  Finding, PaginationInfo, ParsedPage, RawFetchResult, RuleMeta, Severity,
 } from "./types.js";
 
 export function pageTypeOf(inputUrl: string): string {
@@ -393,6 +393,171 @@ export function analyzePage(
   return { summary, findings };
 }
 
+function extractLinkTarget(detail: string): string | null {
+  const match = detail.match(/https?:\/\/[^\s"'<>]+/);
+  return match ? match[0] : null;
+}
+
+async function verifyBrokenLink(target: string): Promise<{ confirmed: boolean; status: number }> {
+  try {
+    const resp = await fetch(target, {
+      method: "GET",
+      redirect: "follow",
+      headers: {
+        "User-Agent": DEFAULT_UA,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+      signal: AbortSignal.timeout(12000),
+    });
+    return { confirmed: resp.status === 404 || resp.status === 410, status: resp.status };
+  } catch {
+    return { confirmed: false, status: 0 };
+  }
+}
+
+async function filterBrokenLinks(findings: Finding[]): Promise<Finding[]> {
+  const cache = new Map<string, boolean>();
+  const result: Finding[] = [];
+  for (const finding of findings) {
+    if (finding.rule_id !== "C-BROKEN-LINK" || finding.passed) {
+      result.push(finding);
+      continue;
+    }
+    const target = extractLinkTarget(finding.evidence);
+    if (!target) {
+      result.push(finding);
+      continue;
+    }
+    if (!cache.has(target)) {
+      // crawlie 已明确报 404/410 的保留；ERR/超时/被站点风控拦截的必须自己复核，只有 404/410 才判失效
+      const explicit404 = /^\s*(404|410)\b/.test(finding.evidence);
+      const verified = explicit404 ? { confirmed: true, status: Number(finding.evidence.trim().slice(0, 3)) } : await verifyBrokenLink(target);
+      cache.set(target, verified.confirmed);
+      if (verified.confirmed) {
+        result.push({ ...finding, evidence: `${explicit404 ? finding.evidence : `${verified.status} → ${target}`}（已复核）` });
+      }
+      continue;
+    }
+    if (cache.get(target)) result.push(finding);
+  }
+  return result;
+}
+
+async function collectBrowserWithRetry(url: string, options: AuditOptions) {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      return await collectRendered(url, {
+        bin: options.egoBrowserBin,
+        screenshotDir: options.screenshotDir,
+        includeDataUrl: false,
+      });
+    } catch (err) {
+      lastError = err;
+      console.error(`[browser] 第 ${attempt} 次浏览器复核失败 ${url}: ${err instanceof Error ? err.message : String(err)}`);
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+  throw lastError;
+}
+
+async function checkPagination(
+  url: string,
+  ptype: string,
+  parsed: ParsedPage,
+  pageNo: number,
+  ua: string,
+): Promise<{ findings: Finding[]; info: PaginationInfo }> {
+  const info: PaginationInfo = { checked: false, pageNumbers: parsed.paginationPages };
+  const pageNumbers = parsed.paginationPages
+    .map((n) => parseInt(n, 10))
+    .filter((n) => Number.isFinite(n) && n > 1)
+    .sort((a, b) => a - b);
+
+  if (!["category", "brand", "collection"].includes(ptype) || pageNo !== 1 || pageNumbers.length === 0) {
+    return { findings: [], info };
+  }
+
+  info.checked = true;
+  const nextPage = pageNumbers[0];
+  const nextUrlObj = new URL(url);
+  nextUrlObj.searchParams.set("page", String(nextPage));
+  const page2Url = nextUrlObj.toString();
+  info.page2Url = page2Url;
+
+  const findings: Finding[] = [];
+  findings.push(makeFinding("P01", pageNumbers.includes(2), `分页页码=${JSON.stringify(parsed.paginationPages)}，第2页链接存在=${pageNumbers.includes(2)}`));
+
+  const raw2 = await fetchRaw(page2Url, ua);
+  if (!raw2.ok) {
+    info.error = raw2.error;
+    info.page2Status = 0;
+    findings.push(makeFinding("P02", false, `第2页请求失败: ${raw2.error}`));
+    for (const id of ["P03", "P04", "P05"]) findings.push(makeFinding(id, false, "第2页无法获取"));
+    return { findings, info };
+  }
+
+  const parsed2 = parseLivePage(raw2.html || "");
+  const h1_2 = parsed2.h1s.filter((h) => h.text && !h.hidden);
+  const canonical2 = parsed2.canonicals[0] ?? "";
+  const ldInfo2 = jsonLdTypesAndErrors(parsed2.ldBlocks);
+  const card2 = parsed2.cardCount > 0 ? parsed2.cardCount : parsed2.productLinkUnique;
+  const itemsChanged =
+    parsed.itemNumbers.length > 0 && parsed2.itemNumbers.length > 0
+      ? JSON.stringify(parsed.itemNumbers) !== JSON.stringify(parsed2.itemNumbers)
+      : parsed.title !== parsed2.title || parsed.wordCount !== parsed2.wordCount;
+
+  info.page2Status = raw2.status;
+  info.page2Title = parsed2.title;
+  info.page2MetaDescriptionLen = parsed2.metaDescription.length;
+  info.page2H1Count = h1_2.length;
+  info.page2Canonical = canonical2;
+  info.page2JsonLdCount = parsed2.ldBlocks.length;
+  info.page2JsonLdTypes = ldInfo2.types;
+  info.page2CardCount = card2;
+  info.page2ItemsChanged = itemsChanged;
+
+  const samePage = canonicalEqualsUrl(raw2.finalUrl, page2Url) || raw2.finalUrl === page2Url;
+  findings.push(
+    makeFinding(
+      "P02",
+      raw2.status === 200 && samePage && card2 > 0 && itemsChanged,
+      `HTTP ${raw2.status}, finalUrl=${raw2.finalUrl}, 商品数=${card2}, 商品列表变化=${itemsChanged}`,
+    ),
+  );
+  findings.push(
+    makeFinding(
+      "P03",
+      Boolean(parsed2.title.trim()) && parsed2.metaDescription.trim().length > 0 && h1_2.length === 1,
+      `Title='${parsed2.title.slice(0, 100)}', Meta Description 长度=${parsed2.metaDescription.length}, 可见 H1 数量=${h1_2.length}`,
+    ),
+  );
+
+  let canonicalOk = false;
+  let badQuery: string[] = [];
+  if (canonical2) {
+    try {
+      const c = new URL(canonical2);
+      badQuery = Array.from(new Set(Array.from(c.searchParams.keys()))).filter((k) => k !== "page");
+      canonicalOk = canonicalEqualsUrl(canonical2, page2Url) && c.searchParams.get("page") === String(nextPage) && badQuery.length === 0;
+    } catch {
+      canonicalOk = false;
+    }
+  }
+  findings.push(makeFinding("P04", canonicalOk, `page2 canonical=${canonical2 || "(空)"}, 非法参数=${JSON.stringify(badQuery)}`));
+
+  const schemaOk = parsed2.ldBlocks.length > 0 && parsed2.invalidLd.length === 0 && ldInfo2.missingContext.length === 0;
+  findings.push(
+    makeFinding(
+      "P05",
+      schemaOk,
+      `JSON-LD=${parsed2.ldBlocks.length}, types=${JSON.stringify(ldInfo2.types.slice(0, 10))}, invalid=${JSON.stringify(parsed2.invalidLd)}, missingContext=${JSON.stringify(ldInfo2.missingContext)}`,
+    ),
+  );
+
+  return { findings, info };
+}
+
 export async function runAudit(url: string, options: AuditOptions = {}): Promise<AuditResult> {
   const ua = options.ua ?? DEFAULT_UA;
   const raw = await fetchRaw(url, ua);
@@ -418,26 +583,37 @@ export async function runAudit(url: string, options: AuditOptions = {}): Promise
   }
 
   const { summary, findings } = analyzePage(url, raw, parsed, robots, crawliePage, crawlieIssues, options.plugins);
-  const result: AuditResult = { summary, findings, crawlieSummary };
+  const result: AuditResult = { summary, findings: await filterBrokenLinks(findings), crawlieSummary };
+
+  const currentUrl = (() => {
+    try { return new URL(url); } catch { return null; }
+  })();
+  const pageParam = currentUrl?.searchParams.get("page");
+  const pageNo = pageParam && /^\d+$/.test(pageParam) ? parseInt(pageParam, 10) : 1;
+
+  if (parsed.paginationPages.some((n) => parseInt(n, 10) > 1)) {
+    const pagination = await checkPagination(url, summary.pageType, parsed, pageNo, ua);
+    result.findings.push(...pagination.findings);
+    result.pagination = pagination.info;
+  }
 
   if (options.useBrowser) {
     try {
-      const browser = await collectRendered(url, {
-        bin: options.egoBrowserBin,
-        screenshotDir: options.screenshotDir,
-        includeDataUrl: false,
-      });
+      const browser = await collectBrowserWithRetry(url, options);
       const rawB = rawBrowserSummary(parsed);
       const diffs = browserDiffs(summary.pageType, rawB, browser.rendered);
-      for (const [ruleId, evidence] of diffs) findings.push(makeFinding(ruleId, false, evidence));
+      for (const [ruleId, evidence] of diffs) result.findings.push(makeFinding(ruleId, false, evidence));
       result.browser = browser;
     } catch (err) {
-      findings.push(makeFinding("BR00", false, err instanceof Error ? err.message : String(err)));
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[browser] 浏览器复核最终失败 ${url}: ${message}`);
+      result.findings.push(makeFinding("BR00", false, message));
     }
-    result.summary.errors = findings.filter((f) => !f.passed && f.severity === "ERROR").length;
-    result.summary.warnings = findings.filter((f) => !f.passed && f.severity === "WARN").length;
-    result.summary.conclusion = result.summary.errors > 0 ? "需修复" : result.summary.warnings > 0 ? "有建议" : "通过";
   }
+
+  result.summary.errors = result.findings.filter((f) => !f.passed && f.severity === "ERROR").length;
+  result.summary.warnings = result.findings.filter((f) => !f.passed && f.severity === "WARN").length;
+  result.summary.conclusion = result.summary.errors > 0 ? "需修复" : result.summary.warnings > 0 ? "有建议" : "通过";
 
   return result;
 }

@@ -56,6 +56,22 @@ npm run serve -- --port 4317
 
 CLI 支持 `--fail-on error|warn` 用于 CI。
 
+### 分页验证
+
+当分类页 / 品牌页 / 集合页的第一页原始 HTML 中发现 `?page=N` 分页链接时，工具会自动抓取第 2 页并验证：
+
+- `P01` 分页器是否在原始 HTML 中输出真实链接
+- `P02` 第 2 页是否 200、商品数 > 0、商品列表与第 1 页不同
+- `P03` 第 2 页 Title / Meta Description / 唯一可见 H1
+- `P04` 第 2 页 canonical 自引用且只保留 `page`
+- `P05` 第 2 页 JSON-LD 是否可解析且带 `@context`
+
+结果会同时写入 `report.md` 的「分页验证」表和 JSON 的 `pagination` 字段。
+
+### 外链复核
+
+crawlie 报出的 `broken-link` 不会直接判为 ERROR：只有 `404` / `410` 或工具自行复核确认的链接才会报告为失效；Facebook、App Store 等对爬虫返回 400/403/超时的链接不会误报。
+
 ## 插件机制
 
 通用 core 只负责通用规则；站点规则通过 `AuditPlugin` 接口加载：

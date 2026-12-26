@@ -31,6 +31,17 @@ export function toMarkdown(results: AuditResult[]): string {
     lines.push(`| ${esc(s.url)} | ${esc(s.pageType)} | ${s.status} | ${s.hops} | ${esc(s.title.slice(0, 45))} | ${s.h1} | ${s.metaLen} | ${esc(s.canonical.slice(0, 60))} | ${s.cards} | ${s.jsonld} | ${s.errors} | ${s.warnings} | ${esc(s.conclusion)} |`);
   }
   lines.push("");
+  const paginated = results.filter((r) => r.pagination?.checked);
+  if (paginated.length > 0) {
+    lines.push("## 分页验证", "");
+    lines.push("| URL | 分页页码 | 第 2 页 URL | HTTP | Title | Meta | H1 | Canonical | JSON-LD | 商品数 | 内容变化 |");
+    lines.push("|---|---|---|---:|---|---:|---:|---|---:|---:|---|");
+    for (const r of paginated) {
+      const p = r.pagination!;
+      lines.push(`| ${esc(r.summary.url)} | ${esc(JSON.stringify(p.pageNumbers))} | ${esc(p.page2Url ?? "")} | ${p.page2Status ?? 0} | ${esc((p.page2Title ?? "").slice(0, 50))} | ${p.page2MetaDescriptionLen ?? 0} | ${p.page2H1Count ?? 0} | ${esc((p.page2Canonical ?? "").slice(0, 80))} | ${p.page2JsonLdCount ?? 0} | ${p.page2CardCount ?? 0} | ${p.page2ItemsChanged ?? false} |`);
+    }
+    lines.push("");
+  }
   const failed = results.flatMap((r) => r.findings.filter((f) => !f.passed).map((f) => ({ ...f, url: r.summary.url, pageType: r.summary.pageType })));
   for (const sev of ["ERROR", "WARN", "INFO"] as const) {
     const items = failed.filter((f) => f.severity === sev);
