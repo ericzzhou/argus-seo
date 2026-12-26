@@ -8,9 +8,11 @@
     "web"
   ],
   "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "node scripts/dev.mjs",
+    "dev:api": "tsx packages/cli/src/index.ts serve",
     "build": "npm run build --workspaces --if-present",
     "build:web": "npm --workspace web run build",
-    "dev:web": "npm --workspace web run dev",
     "cli": "tsx packages/cli/src/index.ts",
     "serve": "tsx packages/cli/src/index.ts serve",
     "typecheck": "tsc -p tsconfig.base.json --noEmit"

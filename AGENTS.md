@@ -15,6 +15,8 @@ Driven by a CLI (`packages/cli`) and a lightweight React UI (`web/`) served by t
 
 ```bash
 npm install
+npm run dev                            # 一条命令：API (4317) + Vite (5173) 一起起
+npm run dev:api                        # 只起后端 API
 npm run typecheck                      # tsc -p tsconfig.base.json --noEmit
 npm run build:web                      # vite build -> web/dist (required before `serve`)
 npm run cli -- check "URL"             # single URL diagnosis (markdown output)
@@ -24,8 +26,7 @@ npm run cli -- crawl "URL" --max-pages 50 --max-depth 4   # whole-site crawl (cr
 npm run cli -- batch --file urls.txt --out-dir ./out
 npm run cli -- batch --sitemap "..." --max-urls 20
 npm run cli -- rules --format pretty   # show diagnosis-layer policy (muted rules + Chinese labels)
-npm run serve                          # Hono server at http://127.0.0.1:4317
-npm run dev:web                        # Vite dev server for the UI
+npm run serve                          # single process: API + web/dist at http://127.0.0.1:4317
 ```
 
 Output formats: `markdown` (default), `json`, `csv`, `pretty`; `--fail-on error|warn` exits 1 for CI. Verification: `npm run typecheck` and `npm run build:web` (no test suite or linter).

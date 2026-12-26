@@ -27,6 +27,22 @@ npm install
 
 需要 Node.js 20+。`crawlie` 默认通过 `npx -y crawlie` 调用；也可用 `--crawlie-bin` 指定本地二进制。
 
+## 开发 / 启动
+
+```bash
+# 一条命令同时启动后端 API（4317）和 Vite 前端（5173），带热更新
+npm run dev
+
+# 只启动后端 API
+npm run dev:api
+
+# 生产模式：构建前端后由单个进程同时提供页面和 API
+npm run build:web
+npm run serve -- --port 4317
+```
+
+`npm run dev` 会同时起两个进程并统一输出日志：API 在 `127.0.0.1:4317`，Vite 在 `5173`（`/api` 代理到 4317）；如果 4317 已有服务在跑会自动跳过后端。`npm run dev:web` 是 `npm run dev` 的别名。
+
 ## CLI
 
 ```bash
@@ -93,7 +109,7 @@ npm run build:web
 npm run serve -- --port 4317
 ```
 
-打开 `http://127.0.0.1:4317`（或 `npm run dev:web` 起 Vite 开发服务器，`/api` 代理到 4317）。服务只绑定 localhost，API：
+打开 `http://127.0.0.1:4317`；开发时直接 `npm run dev`，打开 Vite 输出的地址（默认 `http://localhost:5173`）。服务只绑定 localhost，API：
 
 - `GET /api/health`
 - `GET /api/rules`
