@@ -42,6 +42,20 @@ export function toMarkdown(results: AuditResult[]): string {
     }
     lines.push("");
   }
+  const withVariants = results.filter((r) => (r.variants?.length ?? 0) > 0);
+  if (withVariants.length > 0) {
+    lines.push("## 变种 URL 验证", "");
+    lines.push("| URL | 变种 | HTTP | TDK/H1 | meta robots | canonical | og:url | JSON-LD | 分页 |");
+    lines.push("|---|---|---:|---|---|---|---|---|---|");
+    for (const r of withVariants) {
+      for (const v of r.variants ?? []) {
+        const tdkOk = v.titleSame && v.metaDescriptionSame && v.h1Same;
+        const pagOk = v.paginationChecked ? v.paginationSame : true;
+        lines.push(`| ${esc(r.summary.url)} | ${esc(v.label)} | ${v.status} | ${tdkOk ? "一致" : "不一致"} | ${v.metaRobotsSame ? "一致" : `不一致(${esc(v.metaRobots || "空")})`} | ${esc(v.canonical || "空")} | ${esc(v.ogUrl || "空")} | ${v.jsonLdSame ? "一致" : `不一致/跟踪参数=${v.jsonLdTracking}`} | ${v.paginationChecked ? (pagOk ? "一致" : "不一致") : "-"} |`);
+      }
+    }
+    lines.push("");
+  }
   const failed = results.flatMap((r) => r.findings.filter((f) => !f.passed).map((f) => ({ ...f, url: r.summary.url, pageType: r.summary.pageType })));
   for (const sev of ["ERROR", "WARN", "INFO"] as const) {
     const items = failed.filter((f) => f.severity === sev);

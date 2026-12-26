@@ -5,7 +5,7 @@ import { runCrawlie } from "./crawlie.js";
 import { collectRendered } from "./browser.js";
 import type {
   AuditOptions, AuditPlugin, AuditResult, AuditSummary, BrowserRendered, CrawlieIssue, CrawliePage,
-  Finding, PaginationInfo, ParsedPage, RawFetchResult, RuleMeta, Severity,
+  Finding, PaginationInfo, ParsedPage, RawFetchResult, RuleMeta, Severity, VariantCheck,
 } from "./types.js";
 
 export function pageTypeOf(inputUrl: string): string {
@@ -466,7 +466,7 @@ async function checkPagination(
   parsed: ParsedPage,
   pageNo: number,
   ua: string,
-): Promise<{ findings: Finding[]; info: PaginationInfo }> {
+): Promise<{ findings: Finding[]; info: PaginationInfo; page2Parsed?: ParsedPage }> {
   const info: PaginationInfo = { checked: false, pageNumbers: parsed.paginationPages };
   const pageNumbers = parsed.paginationPages
     .map((n) => parseInt(n, 10))
@@ -554,7 +554,253 @@ async function checkPagination(
     ),
   );
 
-  return { findings, info };
+  return { findings, info, page2Parsed: parsed2 };
+}
+
+const VARIANT_DEFS: Array<{ label: string; params: Record<string, string> }> = [
+  { label: "utm", params: { utm_source: "google", utm_medium: "cpc", utm_campaign: "argus_test" } },
+  { label: "track", params: { track: "argus-test" } },
+  { label: "combined", params: { utm_source: "newsletter", utm_medium: "email", utm_campaign: "argus_test", track: "argus-test" } },
+];
+
+function isTrackingKey(key: string): boolean {
+  const lower = key.toLowerCase();
+  return lower.startsWith("utm_") || ["track", "fbclid", "gclid", "msclkid", "igshid", "yclid", "_ga"].includes(lower);
+}
+
+export function stripTrackingParams(inputUrl: string): string {
+  try {
+    const u = new URL(inputUrl);
+    for (const key of Array.from(new Set(Array.from(u.searchParams.keys())))) {
+      if (isTrackingKey(key)) u.searchParams.delete(key);
+    }
+    return u.toString();
+  } catch {
+    return inputUrl;
+  }
+}
+
+function hasTrackingParams(inputUrl: string): boolean {
+  try {
+    const u = new URL(inputUrl);
+    return Array.from(new Set(Array.from(u.searchParams.keys()))).some(isTrackingKey);
+  } catch {
+    return false;
+  }
+}
+
+function variantUrl(cleanUrl: string, params: Record<string, string>): string {
+  const u = new URL(cleanUrl);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  return u.toString();
+}
+
+function visibleH1Normalized(parsed: ParsedPage): string[] {
+  return parsed.h1s.filter((h) => h.text && !h.hidden).map((h) => normText(h.text));
+}
+
+function jsonLdTypesSorted(parsed: ParsedPage): string[] {
+  return [...new Set(jsonLdTypesAndErrors(parsed.ldBlocks).types)].sort();
+}
+
+function jsonLdHasTracking(parsed: ParsedPage, params: Record<string, string>): boolean {
+  const pairs = Object.entries(params).flatMap(([k, v]) => [`${k}=${v}`, `${k}=${encodeURIComponent(v)}`]);
+  function walk(value: unknown): boolean {
+    if (typeof value === "string") return pairs.some((pair) => value.toLowerCase().includes(pair.toLowerCase()));
+    if (Array.isArray(value)) return value.some(walk);
+    if (value && typeof value === "object") return Object.values(value as Record<string, unknown>).some(walk);
+    return false;
+  }
+  for (const block of parsed.ldBlocks) {
+    try {
+      if (walk(JSON.parse(block))) return true;
+    } catch {
+      if (pairs.some((pair) => block.toLowerCase().includes(pair.toLowerCase()))) return true;
+    }
+  }
+  return false;
+}
+
+async function checkVariants(
+  cleanUrl: string,
+  cleanParsed: ParsedPage,
+  ptype: string,
+  ua: string,
+  page2Baseline?: { url: string; parsed: ParsedPage },
+): Promise<{ findings: Finding[]; checks: VariantCheck[] }> {
+  const expectedCanonical = cleanParsed.canonicals[0] || cleanUrl;
+  const expectedTitle = normText(cleanParsed.title);
+  const expectedMetaDescription = normText(cleanParsed.metaDescription);
+  const expectedH1 = visibleH1Normalized(cleanParsed);
+  const expectedRobots = (cleanParsed.metaRobots || "").trim().toLowerCase();
+  const expectedOg = cleanParsed.og;
+  const expectedOgUrl = expectedOg["og:url"] || expectedCanonical;
+  const expectedJsonLdCount = cleanParsed.ldBlocks.length;
+  const expectedJsonLdTypes = jsonLdTypesSorted(cleanParsed);
+  const expectedPageSummaries = cleanParsed.paginationPages.some((n) => parseInt(n, 10) > 1);
+
+  const failures: Record<string, string[]> = { V01: [], V02: [], V03: [], V04: [], V05: [], V06: [] };
+  const checks: VariantCheck[] = [];
+  let checkedPaginationCount = 0;
+
+  for (const def of VARIANT_DEFS) {
+    const url = variantUrl(cleanUrl, def.params);
+    const raw = await fetchRaw(url, ua);
+    if (!raw.ok || raw.status !== 200) {
+      failures.V01.push(`[${def.label}] HTTP ${raw.status || 0} ${raw.error ?? ""}`);
+      failures.V02.push(`[${def.label}] 无法获取页面`);
+      failures.V03.push(`[${def.label}] 无法获取页面`);
+      failures.V04.push(`[${def.label}] 无法获取页面`);
+      failures.V05.push(`[${def.label}] 无法获取页面`);
+      if (expectedPageSummaries) failures.V06.push(`[${def.label}] 无法获取变种页面`);
+      checks.push({
+        label: def.label, url, status: raw.status || 0, canonical: "", canonicalSame: false,
+        titleSame: false, metaDescriptionSame: false, h1Same: false, metaRobots: "", metaRobotsSame: false,
+        ogUrl: "", ogSame: false, jsonLdCount: 0, jsonLdSame: false, jsonLdTracking: false,
+        paginationChecked: expectedPageSummaries, paginationSame: !expectedPageSummaries,
+      });
+      continue;
+    }
+    const parsed = parseLivePage(raw.html || "");
+    const canonical = parsed.canonicals[0] ?? "";
+    const canonicalSame =
+      parsed.canonicals.length === 1 &&
+      canonicalEqualsUrl(canonical, expectedCanonical) &&
+      !hasTrackingParams(canonical);
+    if (!canonicalSame) failures.V01.push(`[${def.label}] canonical=${canonical || "(空)"}，期望=${expectedCanonical}`);
+
+    const titleSame = normText(parsed.title) === expectedTitle;
+    const metaDescriptionSame = normText(parsed.metaDescription) === expectedMetaDescription;
+    const h1Same = JSON.stringify(visibleH1Normalized(parsed)) === JSON.stringify(expectedH1);
+    if (!titleSame) failures.V02.push(`[${def.label}] Title='${parsed.title.slice(0, 100)}'`);
+    if (!metaDescriptionSame) failures.V02.push(`[${def.label}] Meta Description 不同 (长度 ${parsed.metaDescription.length} vs ${cleanParsed.metaDescription.length})`);
+    if (!h1Same) failures.V02.push(`[${def.label}] 可见 H1=${JSON.stringify(visibleH1Normalized(parsed).slice(0, 2))}`);
+
+    const robots = (parsed.metaRobots || "").trim().toLowerCase();
+    const metaRobotsSame = robots === expectedRobots && !(robots.includes("noindex") && !expectedRobots.includes("noindex"));
+    if (!metaRobotsSame) failures.V03.push(`[${def.label}] meta robots='${robots}'，期望='${expectedRobots}'`);
+
+    const ogUrl = parsed.og["og:url"] ?? "";
+    const ogTitleSame = normText(parsed.og["og:title"]) === normText(expectedOg["og:title"]);
+    const ogDescSame = normText(parsed.og["og:description"]) === normText(expectedOg["og:description"]);
+    const ogImageSame = normText(parsed.og["og:image"]) === normText(expectedOg["og:image"]);
+    const ogUrlSame = canonicalEqualsUrl(ogUrl, expectedOgUrl) && !hasTrackingParams(ogUrl);
+    const ogSame = ogTitleSame && ogDescSame && ogImageSame && ogUrlSame;
+    if (!ogSame) {
+      const parts: string[] = [];
+      if (!ogUrlSame) parts.push(`og:url='${ogUrl || "(空)"}'，期望='${expectedOgUrl}'`);
+      if (!ogTitleSame) parts.push("og:title 不同");
+      if (!ogDescSame) parts.push("og:description 不同");
+      if (!ogImageSame) parts.push("og:image 不同");
+      failures.V04.push(`[${def.label}] ${parts.join(", ")}`);
+    }
+
+    const jsonLdTypes = jsonLdTypesSorted(parsed);
+    const jsonLdTracking = jsonLdHasTracking(parsed, def.params);
+    const jsonLdSame =
+      parsed.ldBlocks.length === expectedJsonLdCount &&
+      JSON.stringify(jsonLdTypes) === JSON.stringify(expectedJsonLdTypes) &&
+      parsed.invalidLd.length === 0 &&
+      !jsonLdTracking;
+    if (!jsonLdSame) {
+      failures.V05.push(
+        `[${def.label}] JSON-LD=${parsed.ldBlocks.length}/${expectedJsonLdCount}, tracking=${jsonLdTracking}, types=${JSON.stringify(jsonLdTypes.slice(0, 8))}`,
+      );
+    }
+
+    let paginationSame = true;
+    let page2VariantCanonical: string | undefined;
+    let page2VariantStatus: number | undefined;
+    if (expectedPageSummaries) {
+      checkedPaginationCount++;
+      const hasAnchors = parsed.paginationPages.some((n) => parseInt(n, 10) > 1);
+      if (!hasAnchors) paginationSame = false;
+      const variantPage2 = new URL(url);
+      variantPage2.searchParams.set("page", "2");
+      const raw2 = await fetchRaw(variantPage2.toString(), ua);
+      page2VariantStatus = raw2.status;
+      if (!raw2.ok || raw2.status !== 200) {
+        paginationSame = false;
+        failures.V06.push(`[${def.label}] 变种第 2 页 HTTP ${raw2.status || 0}`);
+      } else {
+        const parsed2 = parseLivePage(raw2.html || "");
+        const canon2 = parsed2.canonicals[0] ?? "";
+        page2VariantCanonical = canon2;
+        const expectedCanon2 = page2Baseline?.parsed.canonicals[0] || (() => {
+          const u = new URL(cleanUrl);
+          u.searchParams.set("page", "2");
+          return u.toString();
+        })();
+        const canon2Ok =
+          parsed2.canonicals.length === 1 &&
+          canonicalEqualsUrl(canon2, expectedCanon2) &&
+          !hasTrackingParams(canon2) &&
+          (() => {
+            try {
+              return Array.from(new URL(canon2).searchParams.keys()).every((k) => k === "page");
+            } catch {
+              return false;
+            }
+          })();
+        const tdkSame =
+          normText(parsed2.title) === normText(page2Baseline?.parsed.title ?? cleanParsed.title) &&
+          normText(parsed2.metaDescription) === normText(page2Baseline?.parsed.metaDescription ?? cleanParsed.metaDescription) &&
+          JSON.stringify(visibleH1Normalized(parsed2)) === JSON.stringify(visibleH1Normalized(page2Baseline?.parsed ?? cleanParsed));
+        const robots2Same = (parsed2.metaRobots || "").trim().toLowerCase() === (page2Baseline?.parsed.metaRobots || "").trim().toLowerCase();
+        const ld2Same =
+          parsed2.invalidLd.length === 0 &&
+          parsed2.ldBlocks.length === (page2Baseline?.parsed.ldBlocks.length ?? expectedJsonLdCount) &&
+          !jsonLdHasTracking(parsed2, def.params);
+        if (!canon2Ok) failures.V06.push(`[${def.label}] 第2页 canonical='${canon2 || "(空)"}'，期望='${expectedCanon2}'`);
+        if (!tdkSame) failures.V06.push(`[${def.label}] 第2页 TDK/H1 与干净第2页不一致`);
+        if (!robots2Same) failures.V06.push(`[${def.label}] 第2页 meta robots='${parsed2.metaRobots}'`);
+        if (!ld2Same) failures.V06.push(`[${def.label}] 第2页 JSON-LD 不一致或含跟踪参数`);
+        paginationSame = paginationSame && canon2Ok && tdkSame && robots2Same && ld2Same;
+        if (!hasAnchors) failures.V06.push(`[${def.label}] 变种第1页缺少分页链接`);
+      }
+    }
+
+    checks.push({
+      label: def.label,
+      url,
+      status: raw.status,
+      canonical,
+      canonicalSame,
+      titleSame,
+      metaDescriptionSame,
+      h1Same,
+      metaRobots: robots,
+      metaRobotsSame,
+      ogUrl,
+      ogSame,
+      jsonLdCount: parsed.ldBlocks.length,
+      jsonLdSame,
+      jsonLdTracking,
+      paginationChecked: expectedPageSummaries,
+      paginationSame,
+      page2VariantCanonical,
+      page2VariantStatus,
+    });
+  }
+
+  const variantCount = VARIANT_DEFS.length;
+  const findings: Finding[] = [
+    makeFinding("V01", failures.V01.length === 0, failures.V01.length ? failures.V01.join("; ").slice(0, 500) : `${variantCount} 个变种 URL canonical 一致`),
+    makeFinding("V02", failures.V02.length === 0, failures.V02.length ? failures.V02.join("; ").slice(0, 500) : `${variantCount} 个变种 URL TDK/H1 一致`),
+    makeFinding("V03", failures.V03.length === 0, failures.V03.length ? failures.V03.join("; ").slice(0, 500) : `${variantCount} 个变种 URL meta robots 一致`),
+    makeFinding("V04", failures.V04.length === 0, failures.V04.length ? failures.V04.join("; ").slice(0, 500) : `${variantCount} 个变种 URL OG 标签一致`),
+    makeFinding("V05", failures.V05.length === 0, failures.V05.length ? failures.V05.join("; ").slice(0, 500) : `${variantCount} 个变种 URL JSON-LD 一致`),
+  ];
+  if (expectedPageSummaries) {
+    findings.push(
+      makeFinding(
+        "V06",
+        failures.V06.length === 0,
+        failures.V06.length ? failures.V06.join("; ").slice(0, 500) : `${checkedPaginationCount} 个变种 URL 分页验证一致`,
+      ),
+    );
+  }
+  return { findings, checks };
 }
 
 export async function runAudit(url: string, options: AuditOptions = {}): Promise<AuditResult> {
@@ -590,10 +836,26 @@ export async function runAudit(url: string, options: AuditOptions = {}): Promise
   const pageParam = currentUrl?.searchParams.get("page");
   const pageNo = pageParam && /^\d+$/.test(pageParam) ? parseInt(pageParam, 10) : 1;
 
+  let page2Baseline: { url: string; parsed: ParsedPage } | undefined;
   if (parsed.paginationPages.some((n) => parseInt(n, 10) > 1)) {
     const pagination = await checkPagination(url, summary.pageType, parsed, pageNo, ua);
     result.findings.push(...pagination.findings);
     result.pagination = pagination.info;
+    if (pagination.page2Parsed && pagination.info.page2Url) {
+      page2Baseline = { url: pagination.info.page2Url, parsed: pagination.page2Parsed };
+    }
+  }
+
+  if (options.useVariants !== false) {
+    const cleanUrl = stripTrackingParams(url);
+    let baselineParsed = parsed;
+    if (cleanUrl !== url) {
+      const cleanRaw = await fetchRaw(cleanUrl, ua);
+      if (cleanRaw.ok) baselineParsed = parseLivePage(cleanRaw.html || "");
+    }
+    const variants = await checkVariants(cleanUrl, baselineParsed, summary.pageType, ua, page2Baseline);
+    result.findings.push(...variants.findings);
+    result.variants = variants.checks;
   }
 
   if (options.useBrowser) {

@@ -55,11 +55,34 @@ interface PaginationInfo {
   page2ItemsChanged?: boolean;
 }
 
+interface VariantCheck {
+  label: string;
+  url: string;
+  status: number;
+  canonical: string;
+  canonicalSame: boolean;
+  titleSame: boolean;
+  metaDescriptionSame: boolean;
+  h1Same: boolean;
+  metaRobots: string;
+  metaRobotsSame: boolean;
+  ogUrl: string;
+  ogSame: boolean;
+  jsonLdCount: number;
+  jsonLdSame: boolean;
+  jsonLdTracking: boolean;
+  paginationChecked: boolean;
+  paginationSame: boolean;
+  page2VariantCanonical?: string;
+  page2VariantStatus?: number;
+}
+
 interface AuditResult {
   summary: AuditSummary;
   findings: Finding[];
   browser?: BrowserResult;
   pagination?: PaginationInfo;
+  variants?: VariantCheck[];
 }
 
 type Filter = "ALL" | "ERROR" | "WARN" | "INFO";
@@ -224,6 +247,37 @@ export default function App() {
                 <div><span className="meta-label">第 2 页 H1 数量</span>{result.pagination.page2H1Count ?? 0}</div>
                 <div><span className="meta-label">第 2 页 Canonical</span>{result.pagination.page2Canonical || "（空）"}</div>
                 <div><span className="meta-label">第 2 页 JSON-LD</span>{result.pagination.page2JsonLdCount ?? 0} 个（{(result.pagination.page2JsonLdTypes ?? []).join(", ")}）</div>
+              </div>
+            </section>
+          )}
+
+          {result.variants && result.variants.length > 0 && (
+            <section className="panel" data-testid="variants-panel">
+              <h2>变种 URL 验证</h2>
+              <div className="findings-list">
+                {result.variants.map((v) => {
+                  const tdkOk = v.titleSame && v.metaDescriptionSame && v.h1Same;
+                  const pagOk = v.paginationChecked ? v.paginationSame : true;
+                  return (
+                    <details key={v.label} className={`finding ${tdkOk && v.canonicalSame && v.metaRobotsSame && v.ogSame && v.jsonLdSame && pagOk ? "info" : "warn"}`} open>
+                      <summary>
+                        <span className="rule-id">{v.label}</span>
+                        <span className="rule-title">HTTP {v.status}</span>
+                      </summary>
+                      <div className="finding-body">
+                        <div><span className="label">URL</span>{v.url}</div>
+                        <div><span className="label">TDK/H1</span>{tdkOk ? "一致" : "不一致"}</div>
+                        <div><span className="label">meta robots</span>{v.metaRobotsSame ? `一致（${v.metaRobots || "空"}）` : `不一致（${v.metaRobots || "空"}）`}</div>
+                        <div><span className="label">canonical</span>{v.canonicalSame ? "一致" : "不一致"}：{v.canonical || "（空）"}</div>
+                        <div><span className="label">og:url</span>{v.ogSame ? "一致" : "不一致"}：{v.ogUrl || "（空）"}</div>
+                        <div><span className="label">JSON-LD</span>{v.jsonLdSame ? "一致" : `不一致，含跟踪参数=${v.jsonLdTracking}`}（{v.jsonLdCount} 个）</div>
+                        {v.paginationChecked && (
+                          <div><span className="label">分页</span>{v.paginationSame ? "一致" : "不一致"}{v.page2VariantCanonical ? `；第 2 页 canonical=${v.page2VariantCanonical}` : ""}</div>
+                        )}
+                      </div>
+                    </details>
+                  );
+                })}
               </div>
             </section>
           )}

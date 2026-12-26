@@ -102,6 +102,7 @@ export interface AuditPlugin {
 export interface AuditOptions {
   useCrawlie?: boolean;
   useBrowser?: boolean;
+  useVariants?: boolean;
   probeBots?: boolean;
   ua?: string;
   crawlieBin?: string;
@@ -142,11 +143,34 @@ export interface PaginationInfo {
   error?: string;
 }
 
+export interface VariantCheck {
+  label: string;
+  url: string;
+  status: number;
+  canonical: string;
+  canonicalSame: boolean;
+  titleSame: boolean;
+  metaDescriptionSame: boolean;
+  h1Same: boolean;
+  metaRobots: string;
+  metaRobotsSame: boolean;
+  ogUrl: string;
+  ogSame: boolean;
+  jsonLdCount: number;
+  jsonLdSame: boolean;
+  jsonLdTracking: boolean;
+  paginationChecked: boolean;
+  paginationSame: boolean;
+  page2VariantCanonical?: string;
+  page2VariantStatus?: number;
+}
+
 export interface AuditResult {
   summary: AuditSummary;
   findings: Finding[];
   browser?: BrowserResult;
   pagination?: PaginationInfo;
+  variants?: VariantCheck[];
   crawlieSummary?: unknown;
 }
 

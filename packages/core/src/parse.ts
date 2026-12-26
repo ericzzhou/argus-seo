@@ -112,7 +112,13 @@ export function parseLivePage(html: string): ParsedPage {
     if (!internalBadLocale.includes(href)) internalBadLocale.push(href);
   }
 
-  const paginationPages = Array.from(new Set(Array.from(html.matchAll(/href="[^"]*[?&]page=(\d+)/g)).map((m) => m[1])));
+  const paginationPageSet = new Set<string>();
+  $("a[href]").each((_, el) => {
+    const href = $(el).attr("href") ?? "";
+    const match = href.match(/[?&]page=(\d+)/);
+    if (match) paginationPageSet.add(match[1]);
+  });
+  const paginationPages = Array.from(paginationPageSet);
 
   return {
     title,

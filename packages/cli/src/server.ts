@@ -38,6 +38,7 @@ export function createApp(webDist = defaultWebDist): Hono {
       const result: AuditResult = await runAudit(url, {
         useBrowser: Boolean(body.browser),
         useCrawlie: body.crawlie !== false,
+        useVariants: body.variants !== false,
         probeBots: Boolean(body.probeBots),
       });
       if (result.browser?.screenshotPath && existsSync(result.browser.screenshotPath)) {

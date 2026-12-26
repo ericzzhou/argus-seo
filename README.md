@@ -68,6 +68,25 @@ CLI 支持 `--fail-on error|warn` 用于 CI。
 
 结果会同时写入 `report.md` 的「分页验证」表和 JSON 的 `pagination` 字段。
 
+### 变种 URL 验证
+
+除原始干净 URL 外，默认自动追加 3 个变种 URL 并对比验证：
+
+- `utm`：`?utm_source=google&utm_medium=cpc&utm_campaign=argus_test`
+- `track`：`?track=argus-test`
+- `combined`：utm + track 组合参数
+
+通用规则 `V01–V06` 验证：
+
+- `V01` canonical 是否仍指向干净规范 URL，不带跟踪参数
+- `V02` TDK（Title、Meta Description）与 H1 是否与干净 URL 一致
+- `V03` meta robots 标签值是否与干净 URL 一致，未误加 noindex
+- `V04` OG 标签（title/description/image/url）是否一致，`og:url` 不带跟踪参数
+- `V05` JSON-LD 数量/类型是否一致，且不混入变种参数
+- `V06` 分页页面在变种 URL 下是否仍输出 SSR 分页链接，第 2 页 canonical 是否只保留 `page`
+
+结果会写入 `report.md` 的「变种 URL 验证」表和 JSON 的 `variants` 字段。可用 `--no-variants` 跳过。
+
 ### 外链复核
 
 crawlie 报出的 `broken-link` 不会直接判为 ERROR：只有 `404` / `410` 或工具自行复核确认的链接才会报告为失效；Facebook、App Store 等对爬虫返回 400/403/超时的链接不会误报。

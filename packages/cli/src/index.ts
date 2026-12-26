@@ -13,6 +13,7 @@ const DEFAULT_PLUGINS: NonNullable<AuditOptions["plugins"]> = [];
 interface CommonOptions {
   browser?: boolean;
   crawlie?: boolean;
+  variants?: boolean;
   probeBots?: boolean;
   ua?: string;
   crawlieBin?: string;
@@ -27,6 +28,7 @@ function toAuditOptions(opts: CommonOptions): AuditOptions {
   return {
     useBrowser: Boolean(opts.browser),
     useCrawlie: opts.crawlie !== false,
+    useVariants: opts.variants !== false,
     probeBots: Boolean(opts.probeBots),
     ua: opts.ua,
     crawlieBin: opts.crawlieBin,
@@ -98,6 +100,7 @@ function addCommonOptions(cmd: Command): Command {
   return cmd
     .option("--browser", "使用 ego lite 做浏览器渲染对比与截图")
     .option("--no-crawlie", "跳过 crawlie 通用检查")
+    .option("--no-variants", "跳过变种 URL（utm/track）验证")
     .option("--probe-bots", "传给 crawlie 做 AI 爬虫 UA 探测")
     .option("--ua <ua>", "原始 HTML 抓取 User-Agent")
     .option("--crawlie-bin <path>", "自定义 crawlie 二进制路径")
