@@ -7,7 +7,9 @@ Keep this file in sync with `CLAUDE.md` (the Claude Code equivalent).
 
 ## Overview
 
-Argus is an SEO/GEO technical audit tool: a generic rule engine (`packages/core`) with site-specific rules loaded as plugins (`plugins/*`), driven by a CLI (`packages/cli`) and a lightweight React UI (`web/`) served by the CLI's local Hono server. TypeScript sources are executed directly with `tsx` — core/cli/plugins have no build step (`main` points at `src/index.ts`); only `web` is bundled.
+Argus is an SEO/GEO technical audit tool: a generic rule engine (`packages/core`) that supports optional site-specific plugins (`plugins/*`), driven by a CLI (`packages/cli`) and a lightweight React UI (`web/`) served by the CLI's local Hono server. TypeScript sources are executed directly with `tsx` — core/cli/plugins have no build step (`main` points at `src/index.ts`); only `web` is bundled.
+
+**当前默认只跑通用规则**：CLI 和 Web server 的 `DEFAULT_PLUGINS` 为空，不加载任何站点插件。`plugins/yami` 仅作为示例插件保留，需要用户明确要求时再启用。
 
 ## Commands
 
@@ -41,6 +43,14 @@ Prerequisites: Node.js 20+. Optional external tools: `crawlie` (invoked with `np
 6. Optional browser diff (`browser.ts`) — spawns `ego-browser` (or `--ego-browser-bin`) with a JS scripting payload on stdin, extracts rendered DOM facts, and emits `BR01`–`BR04` findings for differences vs. raw HTML. Screenshots go to `--screenshot-dir` or a temp dir. A navigation `load` timeout does not fail the check as long as the page DOM is readable (the script continues with `page.evaluate()`), and browser failures are retried once with logs.
 
 `pageTypeOf` classifies URLs by localized path shape (`/us/en/c/`, `/p/`, `/b/`, `/collections/`, `/story/`, `/article/`, home, other) — this is baked into core and assumes a `/<country>/<lang>/...` prefix such as `/us/en/`.
+
+## Rule intake policy
+
+- 默认只跑通用规则；不要默认加载站点插件。
+- 用户要求补充检查规则时，如果用户没有说明是**通用规则**还是**站点定制规则**，必须先询问，不能自行归类。
+- 如果无法确认站点类型或页面类型，先询问用户「是什么类型的网站 / 页面」。
+- 规则按用户要求逐条、小步补充；不要一次性把一批定制规则塞回默认配置。
+- 站点专属规则放进 `plugins/<site>`，确认后显式注册；通用规则放进 `packages/core/src/audit.ts` + `RULE_META`。
 
 ## Adding rules / plugins
 

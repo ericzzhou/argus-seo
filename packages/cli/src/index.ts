@@ -4,11 +4,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { runAudit, runBatch, RULE_META, toCsv, toMarkdown, toJson, type AuditResult, type AuditOptions } from "@argus/core";
-import { yamiPlugin, yamiRuleMeta } from "@argus/plugin-yami";
 import { startServer } from "./server.js";
 
-const ALL_RULES = { ...RULE_META, ...yamiRuleMeta };
-const DEFAULT_PLUGINS = [yamiPlugin];
+const ALL_RULES = { ...RULE_META };
+// 当前默认只跑通用规则；站点专属插件需在确认后显式注册
+const DEFAULT_PLUGINS: NonNullable<AuditOptions["plugins"]> = [];
 
 interface CommonOptions {
   browser?: boolean;

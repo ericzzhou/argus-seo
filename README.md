@@ -3,7 +3,7 @@
 **Argus** 是一个通用的 SEO / GEO 技术检查工具：**Node/TS Core + CLI + 轻量 React Web**。
 
 - 通用能力放 `packages/core`
-- 站点专属规则通过插件加载，例如 `plugins/yami`
+- 站点专属规则可通过插件按需加载（当前默认只跑通用规则，不加载站点插件）
 - Agent 自迭代使用 CLI；人类可视化使用 Web 或后续桌面壳
 
 ## 结构
@@ -13,7 +13,7 @@ packages/
   core/                通用 SEO/GEO 规则、抓取、解析、报告模型
   cli/                 argus CLI + 本地 Web 服务
 plugins/
-  yami/                亚米站点规则插件（按域名 yami.com / yamibuy.com 生效）
+  yami/                示例站点插件（按域名 yami.com / yamibuy.com 生效；当前默认不加载）
 web/                   React + Vite 轻量人类界面
 ```
 
@@ -30,7 +30,7 @@ npm install
 ## CLI
 
 ```bash
-# 单页（默认使用 crawlie + 自动加载匹配域名的插件）
+# 单页（默认使用 crawlie，只跑通用规则）
 npm run cli -- check "https://www.yami.com/us/en/story/where-to-buy-korean-skincare"
 
 # 不跑 crawlie，只跑内置规则（快）
@@ -46,7 +46,7 @@ npm run cli -- check "URL" --out-dir ./out
 npm run cli -- batch --file urls.txt --out-dir ./out
 npm run cli -- batch --sitemap "https://www.yami.com/Sitemap/US/en/yamibuy_sitemap_cms_1.xml.gz" --max-urls 20
 
-# 规则清单（通用 + 插件）
+# 规则清单（当前为通用规则）
 npm run cli -- rules --format pretty
 
 # 本地 Web 服务
@@ -74,7 +74,7 @@ crawlie 报出的 `broken-link` 不会直接判为 ERROR：只有 `404` / `410` 
 
 ## 插件机制
 
-通用 core 只负责通用规则；站点规则通过 `AuditPlugin` 接口加载：
+**默认只跑通用规则，不加载任何站点插件。** 站点规则通过 `AuditPlugin` 接口按需加载：
 
 ```ts
 export interface AuditPlugin {
@@ -86,7 +86,7 @@ export interface AuditPlugin {
 }
 ```
 
-亚米规则插件位于 `plugins/yami/src/index.ts`，包含：
+示例插件位于 `plugins/yami/src/index.ts`（当前默认不加载），包含：
 
 - `Y01` Story H1 占位
 - `Y02` Story 自定义组件 SSR

@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import { runAudit, RULE_META, type AuditResult } from "@argus/core";
-import { yamiPlugin, yamiRuleMeta } from "@argus/plugin-yami";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -24,7 +23,7 @@ export function createApp(webDist = defaultWebDist): Hono {
 
   app.get("/api/health", (c) => c.json({ ok: true, name: "argus", version: "0.1.0" }));
 
-  app.get("/api/rules", (c) => c.json({ ...RULE_META, ...yamiRuleMeta }));
+  app.get("/api/rules", (c) => c.json(RULE_META));
 
   app.post("/api/audits", async (c) => {
     let body: Record<string, unknown>;
@@ -40,7 +39,6 @@ export function createApp(webDist = defaultWebDist): Hono {
         useBrowser: Boolean(body.browser),
         useCrawlie: body.crawlie !== false,
         probeBots: Boolean(body.probeBots),
-        plugins: [yamiPlugin],
       });
       if (result.browser?.screenshotPath && existsSync(result.browser.screenshotPath)) {
         const bytes = readFileSync(result.browser.screenshotPath);
