@@ -149,6 +149,25 @@ GH_TOKEN=... npm run desktop:publish
 - macOS：`~/Library/Application Support/argus-seo/{reports,crawlie}`
 - Windows：`%APPDATA%/argus-seo/{reports,crawlie}`
 
+### macOS 首次安装与打开（未签名版）
+
+当前发布的 macOS 包没有 Apple Developer ID 签名和公证。适用于**从 GitHub Release 用浏览器下载 dmg、拖进「应用程序」后首次打开**的场景：
+
+1. 打开 `Argus-<version>-arm64.dmg`，把 `Argus` 拖进「应用程序」
+2. 首次打开若提示「**Argus.app 已损坏，无法打开。你应该将它移到废纸篓。**」，在终端执行：
+
+```bash
+xattr -cr /Applications/Argus.app
+```
+
+3. 重新打开“应用程序”里的 Argus 即可
+
+说明：
+- 原因：浏览器会给下载的文件写入 `com.apple.quarantine` 隔离属性；未签名应用带隔离属性时会被 macOS Gatekeeper 拦截并报“已损坏”（应用本身没坏）
+- 命令中的 `/Applications/Argus.app` 是安装路径，如果 App 放在了别处（或改了名字），换成对应路径
+- 只需要在**首次从浏览器安装**（或手动从浏览器下载新版 dmg 覆盖安装）后执行一次；应用内「检查更新」自动下载的 dmg 不带隔离属性，按提示覆盖即可，通常不需要再执行
+- 仅 macOS 未签名版本需要；如果后续配置了 Apple Developer ID 签名与公证，用户可直接打开，无需执行此命令
+
 ### 图标与 GitHub Actions 自动打包
 
 - 应用图标在 `desktop/resources/`：`icon.svg`（源文件）、`icon.png`（1024）、`icon.icns`、`icon.ico`；修改 `icon.svg` 后用 `node_modules/.bin/electron desktop/scripts/render-icon.cjs --no-sandbox --disable-gpu` 重新生成 PNG，再用 `sips` + `iconutil` 生成 icns
