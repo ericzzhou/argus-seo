@@ -166,7 +166,7 @@ async function createWindow() {
   });
 }
 
-const UPDATE_REPO = "eric-yami/argus-releases";
+const UPDATE_REPO = "ericzzhou/argus-seo";
 let manualMode = false;
 let manualInstallPath: string | null = null;
 
