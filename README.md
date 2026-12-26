@@ -16,7 +16,7 @@ packages/
     diagnosis.ts   诊断层：规则策略、中文说明、按根因合并、报告输出
     types.ts
   cli/src/         argus CLI + 本地 Hono Web 服务
-web/               React + Vite 轻量界面
+web/               React + Vite + Mantine 界面
 ```
 
 ## 安装

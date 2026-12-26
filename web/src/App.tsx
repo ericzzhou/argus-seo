@@ -1,13 +1,31 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import {
+  ActionIcon,
+  AppShell,
+  Box,
+  Container,
+  Group,
+  NavLink,
+  Stack,
+  Text,
+  ThemeIcon,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconHistory,
+  IconSearch,
+  IconSettings,
+} from "@tabler/icons-react";
 import type { DiagnosisReport, RunPayload } from "./types";
 import { runAudit } from "./api";
-import { applyTheme, currentTheme } from "./theme";
 import { StartView } from "./views/StartView";
 import { RunningView } from "./views/RunningView";
 import { ResultsView } from "./views/ResultsView";
 import { ReportsView } from "./views/ReportsView";
 import { SettingsView } from "./views/SettingsView";
-import { IconChevron, IconHistory, IconSearch, IconSettings } from "./icons";
 
 type Phase =
   | { name: "start" }
@@ -27,10 +45,6 @@ export default function App() {
       return false;
     }
   });
-
-  useEffect(() => {
-    applyTheme(currentTheme());
-  }, []);
 
   async function start(payload: RunPayload) {
     setLastPayload(payload);
@@ -65,72 +79,102 @@ export default function App() {
     phase.name === "start" || phase.name === "running" || phase.name === "result" || phase.name === "error";
 
   return (
-    <div className="app">
-      <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
-        <button className="brand" onClick={() => setPhase({ name: "start" })} aria-label="Argus">
-          <span className="brand-mark">A</span>
-          {!collapsed && <span className="brand-name">Argus</span>}
-        </button>
-        <nav className="nav">
-          <button
-            className={`nav-item${inAudit ? " active" : ""}`}
-            onClick={() => setPhase({ name: "start" })}
-            title="新建检查"
-          >
-            <IconSearch />
-            {!collapsed && <span>新建检查</span>}
-          </button>
-          <button
-            className={`nav-item${phase.name === "reports" ? " active" : ""}`}
-            onClick={() => setPhase({ name: "reports" })}
-            title="历史报告"
-          >
-            <IconHistory />
-            {!collapsed && <span>历史报告</span>}
-          </button>
-        </nav>
-        <div className="nav-foot">
-          <button
-            className={`nav-item${phase.name === "settings" ? " active" : ""}`}
-            onClick={() => setPhase({ name: "settings" })}
-            title="设置"
-          >
-            <IconSettings />
-            {!collapsed && <span>设置</span>}
-          </button>
-          <button className="nav-item icon-only" onClick={toggleCollapsed} title={collapsed ? "展开侧栏" : "收起侧栏"}>
-            <IconChevron size={15} />
-          </button>
-        </div>
-      </aside>
+    <AppShell navbar={{ width: collapsed ? 64 : 220, breakpoint: "xs" }} padding={0}>
+      <AppShell.Navbar p="sm">
+        <UnstyledButton onClick={() => setPhase({ name: "start" })} mb="md" px="xs" py={6}>
+          <Group gap={10} wrap="nowrap" justify={collapsed ? "center" : "flex-start"}>
+            <ThemeIcon size={32} radius="md" variant="gradient" gradient={{ from: "indigo", to: "cyan", deg: 135 }}>
+              <Text fw={800} size="sm" c="white">
+                A
+              </Text>
+            </ThemeIcon>
+            {!collapsed && (
+              <Text fw={700} size="lg" lts="-0.02em">
+                Argus
+              </Text>
+            )}
+          </Group>
+        </UnstyledButton>
 
-      <main className="main">
-        {phase.name === "start" && <StartView onStart={start} initial={lastPayload} />}
-        {phase.name === "running" && <RunningView target={phase.target} startedAt={phase.startedAt} />}
-        {phase.name === "result" && (
-          <ResultsView
-            report={phase.report}
-            onRestart={() => setPhase({ name: "start" })}
-            onReports={() => setPhase({ name: "reports" })}
+        <Stack gap={2} style={{ flex: 1 }}>
+          <NavLink
+            label={collapsed ? "" : "新建检查"}
+            leftSection={<IconSearch size={17} />}
+            active={inAudit}
+            onClick={() => setPhase({ name: "start" })}
+            variant="light"
+            color="indigo"
+            style={{ borderRadius: 8 }}
+            px={collapsed ? 0 : "xs"}
           />
-        )}
-        {phase.name === "reports" && (
-          <ReportsView
-            onOpen={(r) => setPhase({ name: "result", report: r })}
-            onStart={() => setPhase({ name: "start" })}
+          <NavLink
+            label={collapsed ? "" : "历史报告"}
+            leftSection={<IconHistory size={17} />}
+            active={phase.name === "reports"}
+            onClick={() => setPhase({ name: "reports" })}
+            variant="light"
+            color="indigo"
+            style={{ borderRadius: 8 }}
+            px={collapsed ? 0 : "xs"}
           />
-        )}
-        {phase.name === "settings" && <SettingsView />}
-        {phase.name === "error" && (
-          <div className="error-view">
-            <h1>检查失败</h1>
-            <p className="error-msg">{phase.message}</p>
-            <button className="btn primary" onClick={() => setPhase({ name: "start" })}>
-              返回重试
-            </button>
-          </div>
-        )}
-      </main>
-    </div>
+        </Stack>
+
+        <Stack gap={2}>
+          <NavLink
+            label={collapsed ? "" : "设置"}
+            leftSection={<IconSettings size={17} />}
+            active={phase.name === "settings"}
+            onClick={() => setPhase({ name: "settings" })}
+            variant="light"
+            color="indigo"
+            style={{ borderRadius: 8 }}
+            px={collapsed ? 0 : "xs"}
+          />
+          <Group justify="center" mt={4}>
+            <Tooltip label={collapsed ? "展开侧栏" : "收起侧栏"} position="right">
+              <ActionIcon variant="subtle" color="gray" onClick={toggleCollapsed} aria-label="收起侧栏">
+                {collapsed ? <IconChevronRight size={16} /> : <IconChevronLeft size={16} />}
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        </Stack>
+      </AppShell.Navbar>
+
+      <AppShell.Main>
+        <Container size={1120} px="xl" py="xl">
+          {phase.name === "start" && <StartView onStart={start} initial={lastPayload} />}
+          {phase.name === "running" && <RunningView target={phase.target} startedAt={phase.startedAt} />}
+          {phase.name === "result" && (
+            <ResultsView
+              report={phase.report}
+              onRestart={() => setPhase({ name: "start" })}
+              onReports={() => setPhase({ name: "reports" })}
+            />
+          )}
+          {phase.name === "reports" && (
+            <ReportsView
+              onOpen={(r) => setPhase({ name: "result", report: r })}
+              onStart={() => setPhase({ name: "start" })}
+            />
+          )}
+          {phase.name === "settings" && <SettingsView />}
+          {phase.name === "error" && (
+            <Box ta="center" py={80}>
+              <Text fw={700} fz={26} mb="xs">
+                检查失败
+              </Text>
+              <Text c="red" mb="lg" style={{ overflowWrap: "anywhere" }}>
+                {phase.message}
+              </Text>
+              <UnstyledButton onClick={() => setPhase({ name: "start" })}>
+                <Text c="indigo" fw={600}>
+                  返回重试
+                </Text>
+              </UnstyledButton>
+            </Box>
+          )}
+        </Container>
+      </AppShell.Main>
+    </AppShell>
   );
 }

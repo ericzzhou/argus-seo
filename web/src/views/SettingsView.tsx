@@ -1,16 +1,11 @@
 import { useState } from "react";
-import { applyTheme, currentTheme, type Theme } from "../theme";
+import { Box, Group, NumberInput, Paper, Stack, Switch, Text, useMantineColorScheme } from "@mantine/core";
 import { getSettings, saveSettings, type ArgusSettings } from "../settings";
-import { Toggle } from "../icons";
 
 export function SettingsView() {
-  const [theme, setThemeState] = useState<Theme>(() => currentTheme());
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
+  const dark = colorScheme === "dark";
   const [settings, setSettings] = useState<ArgusSettings>(() => getSettings());
-
-  function changeTheme(t: Theme) {
-    setThemeState(t);
-    applyTheme(t);
-  }
 
   function patch(p: Partial<ArgusSettings>) {
     const next = { ...settings, ...p };
@@ -19,76 +14,80 @@ export function SettingsView() {
   }
 
   return (
-    <div className="settings">
-      <h1 className="result-title">设置</h1>
+    <Box maw={720}>
+      <Text component="h1" fw={700} fz={22} lts="-0.01em" m={0} mb="md">
+        设置
+      </Text>
 
-      <div className="card card-pad">
-        <h2 className="section-title">外观</h2>
-        <Toggle
-          label="深色模式"
-          hint="切换浅色 / 深色主题"
-          on={theme === "dark"}
-          onChange={(v) => changeTheme(v ? "dark" : "light")}
-        />
-      </div>
+      <Stack gap="md">
+        <Paper withBorder radius="md" p="lg">
+          <Text fw={600} mb="xs">
+            外观
+          </Text>
+          <Switch
+            checked={dark}
+            onChange={(e) => setColorScheme(e.currentTarget.checked ? "dark" : "light")}
+            label="深色模式"
+            description="切换浅色 / 深色主题"
+          />
+        </Paper>
 
-      <div className="card card-pad">
-        <h2 className="section-title">默认检查选项</h2>
-        <Toggle
-          label="默认开启 AI 爬虫探测"
-          hint="用 GPTBot 等 UA 额外请求一次，查看是否被 WAF 拦截"
-          on={settings.probeBots}
-          onChange={(v) => patch({ probeBots: v })}
-        />
-        <div className="field-row">
-          <div className="field">
-            <label htmlFor="setting-max-pages">整站最大页面数</label>
-            <input
-              id="setting-max-pages"
-              className="input mono"
-              type="number"
-              min={1}
-              max={200}
-              value={settings.maxPages}
-              onChange={(e) => patch({ maxPages: Math.max(1, Math.min(200, Number(e.target.value) || 1)) })}
+        <Paper withBorder radius="md" p="lg">
+          <Text fw={600} mb="sm">
+            默认检查选项
+          </Text>
+          <Stack gap="sm">
+            <Switch
+              checked={settings.probeBots}
+              onChange={(e) => patch({ probeBots: e.currentTarget.checked })}
+              label="默认开启 AI 爬虫探测"
+              description="用 GPTBot 等 UA 额外请求一次，查看是否被 WAF 拦截"
             />
-          </div>
-          <div className="field">
-            <label htmlFor="setting-max-depth">整站最大点击深度</label>
-            <input
-              id="setting-max-depth"
-              className="input mono"
-              type="number"
-              min={1}
-              max={10}
-              value={settings.maxDepth}
-              onChange={(e) => patch({ maxDepth: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })}
+            <Group grow align="flex-start">
+              <NumberInput
+                label="整站最大页面数"
+                min={1}
+                max={200}
+                value={settings.maxPages}
+                onChange={(v) => patch({ maxPages: Math.max(1, Math.min(200, typeof v === "number" ? v : Number(v) || 1)) })}
+                styles={{ input: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" } }}
+              />
+              <NumberInput
+                label="整站最大点击深度"
+                min={1}
+                max={10}
+                value={settings.maxDepth}
+                onChange={(v) => patch({ maxDepth: Math.max(1, Math.min(10, typeof v === "number" ? v : Number(v) || 1)) })}
+                styles={{ input: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" } }}
+              />
+            </Group>
+            <Switch
+              checked={settings.render}
+              onChange={(e) => patch({ render: e.currentTarget.checked })}
+              label="整站爬取默认渲染 JS"
+              description="用本机 headless Chrome 渲染后再检查，较慢"
             />
-          </div>
-        </div>
-        <Toggle
-          label="整站爬取默认渲染 JS"
-          hint="用本机 headless Chrome 渲染后再检查，较慢"
-          on={settings.render}
-          onChange={(v) => patch({ render: v })}
-        />
-        <Toggle
-          label="整站爬取默认检查外链"
-          hint="对外链做 HEAD 检查，较慢"
-          on={settings.checkExternal}
-          onChange={(v) => patch({ checkExternal: v })}
-        />
-      </div>
+            <Switch
+              checked={settings.checkExternal}
+              onChange={(e) => patch({ checkExternal: e.currentTarget.checked })}
+              label="整站爬取默认检查外链"
+              description="对外链做 HEAD 检查，较慢"
+            />
+          </Stack>
+        </Paper>
 
-      <div className="card card-pad">
-        <h2 className="section-title">关于</h2>
-        <p className="about-line">
-          Argus 用 crawlie CLI 做采集和通用检查，再通过中文诊断层输出结论：结论 → 需要关注 → 已通过。
-        </p>
-        <p className="about-line muted">
-          设置保存在当前浏览器本地；历史报告保存在本机 <code>out/reports/</code>。
-        </p>
-      </div>
-    </div>
+        <Paper withBorder radius="md" p="lg">
+          <Text fw={600} mb="xs">
+            关于
+          </Text>
+          <Text size="sm" mb={6} lh={1.65}>
+            Argus 用 crawlie CLI 做采集和通用检查，再通过中文诊断层输出结论：结论 → 需要关注 → 已通过。
+          </Text>
+          <Text size="sm" c="dimmed" lh={1.65}>
+            设置保存在当前浏览器本地；历史报告保存在本机 <code>out/reports/</code>。
+          </Text>
+        </Paper>
+      </Stack>
+    </Box>
   );
 }

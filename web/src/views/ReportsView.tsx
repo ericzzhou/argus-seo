@@ -1,8 +1,20 @@
 import { useEffect, useState, type MouseEvent } from "react";
+import {
+  ActionIcon,
+  Badge,
+  Box,
+  Button,
+  Checkbox,
+  Group,
+  Paper,
+  Stack,
+  Text,
+  UnstyledButton,
+} from "@mantine/core";
+import { IconArrowsLeftRight, IconHistory, IconTrash } from "@tabler/icons-react";
 import type { DiagnosisReport, ReportDiff, ReportMeta } from "../types";
 import { deleteReport, diffReports, listReports, loadReport } from "../api";
 import { fmtTime, shortUrl } from "../format";
-import { IconCompare, IconHistory, IconTrash } from "../icons";
 
 export function ReportsView({
   onOpen,
@@ -82,144 +94,217 @@ export function ReportsView({
   const canDiff = selected.length === 2;
 
   return (
-    <div>
-      <div className="result-bar">
-        <div className="result-heading">
-          <h1 className="result-title">历史报告</h1>
-          <p className="result-sub">每次诊断会自动保存在本机，方便回看和前后对比</p>
-        </div>
-        <div className="result-actions">
+    <Stack gap="md">
+      <Group justify="space-between" align="flex-start" gap="md" wrap="wrap">
+        <Box>
+          <Text component="h1" fw={700} fz={22} lts="-0.01em" m={0}>
+            历史报告
+          </Text>
+          <Text size="xs" c="dimmed" mt={2}>
+            每次诊断会自动保存在本机，方便回看和前后对比
+          </Text>
+        </Box>
+        <Group gap="xs">
           {reports && reports.length >= 2 && (
-            <button className={`btn${compare ? " primary" : ""}`} onClick={toggleCompare}>
-              <IconCompare size={15} /> {compare ? "取消对比" : "对比"}
-            </button>
+            <Button
+              variant={compare ? "filled" : "default"}
+              size="xs"
+              leftSection={<IconArrowsLeftRight size={14} />}
+              onClick={toggleCompare}
+            >
+              {compare ? "取消对比" : "对比"}
+            </Button>
           )}
-          <button className="btn" onClick={onStart}>
+          <Button variant="default" size="xs" onClick={onStart}>
             新建检查
-          </button>
-        </div>
-      </div>
+          </Button>
+        </Group>
+      </Group>
 
-      {error && <p className="error-text">{error}</p>}
+      {error && (
+        <Text c="red" size="sm">
+          {error}
+        </Text>
+      )}
 
       {compare && (
-        <div className="compare-bar card">
-          <span className="muted">
-            {canDiff ? "已选择两份报告，按要求时间顺序对比（旧 → 新）。" : `选择两份报告进行对比（${selected.length}/2）`}
-          </span>
-          <button className="btn primary" disabled={!canDiff || diffing} onClick={runDiff}>
-            {diffing ? "对比中…" : "开始对比"}
-          </button>
-        </div>
+        <Paper withBorder radius="md" p="sm">
+          <Group justify="space-between" gap="sm" wrap="wrap">
+            <Text size="sm" c="dimmed">
+              {canDiff
+                ? "已选择两份报告，按时间顺序对比（旧 → 新）。"
+                : `选择两份报告进行对比（${selected.length}/2）`}
+            </Text>
+            <Button size="xs" disabled={!canDiff || diffing} onClick={runDiff}>
+              {diffing ? "对比中…" : "开始对比"}
+            </Button>
+          </Group>
+        </Paper>
       )}
 
       {diff && <DiffPanel diff={diff} onClose={() => setDiff(null)} />}
 
       {reports === null ? (
-        <div className="card empty-card">加载中…</div>
+        <Text c="dimmed" size="sm">
+          加载中…
+        </Text>
       ) : reports.length === 0 ? (
-        <div className="card empty-card">
-          <IconHistory size={26} />
-          <p className="empty-title">还没有历史报告</p>
-          <p className="muted">检查一个页面后会自动保存，之后就能在这里回看或对比。</p>
-        </div>
+        <Paper withBorder radius="md" p="xl" ta="center">
+          <Stack align="center" gap="xs">
+            <IconHistory size={28} color="var(--mantine-color-dimmed)" />
+            <Text fw={600}>还没有历史报告</Text>
+            <Text size="sm" c="dimmed">
+              检查一个页面后会自动保存，之后就能在这里回看或对比。
+            </Text>
+          </Stack>
+        </Paper>
       ) : (
-        <div className="report-list card">
+        <Stack gap="xs">
           {reports.map((r) => {
             const sel = selected.includes(r.id);
             const first = r.urls[0] ? shortUrl(r.urls[0]) : "未知 URL";
             return (
-              <div
+              <Paper
                 key={r.id}
-                className={`report-row${compare ? " compare" : ""}${sel ? " selected" : ""}`}
+                withBorder
+                radius="md"
+                p="sm"
+                className="clickable-card"
                 onClick={() => rowClick(r.id)}
+                style={{
+                  background: sel ? "var(--mantine-primary-color-light)" : undefined,
+                }}
               >
-                {compare && (
-                  <span className={`select-dot${sel ? " on" : ""}`} aria-hidden>
-                    {sel ? "✓" : ""}
-                  </span>
-                )}
-                <div className="report-main">
-                  <span className="report-url mono" title={r.urls[0]}>{first}</span>
-                  <span className="report-sub">
-                    {fmtTime(r.savedAt)}
-                    {r.urls.length > 1 ? ` · ${r.urls.length} 个 URL` : ""} · {r.pageCount} 个页面 · {r.issueCount} 个问题
-                  </span>
-                </div>
-                <div className="report-badges">
-                  {r.errorPages > 0 && <span className="badge error">{r.errorPages} 需修复</span>}
-                  {r.warnPages + r.advicePages > 0 && (
-                    <span className="badge warn">{r.warnPages + r.advicePages} 有建议</span>
+                <Group gap="sm" wrap="nowrap">
+                  {compare && (
+                    <Checkbox
+                      checked={sel}
+                      readOnly
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label="选择报告"
+                      style={{ flexShrink: 0 }}
+                    />
                   )}
-                  {r.passPages > 0 && <span className="badge pass">{r.passPages} 通过</span>}
-                </div>
-                {!compare && (
-                  <button className="icon-btn" title="删除" onClick={(e) => remove(e, r.id)}>
-                    <IconTrash size={15} />
-                  </button>
-                )}
-              </div>
+                  <Box style={{ flex: 1, minWidth: 0 }}>
+                    <Text size="sm" ff="monospace" truncate title={r.urls[0]}>
+                      {first}
+                    </Text>
+                    <Text size="xs" c="dimmed" mt={2}>
+                      {fmtTime(r.savedAt)}
+                      {r.urls.length > 1 ? ` · ${r.urls.length} 个 URL` : ""} · {r.pageCount} 个页面 · {r.issueCount} 个问题
+                    </Text>
+                  </Box>
+                  <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
+                    {r.errorPages > 0 && (
+                      <Badge color="red" variant="light" size="sm" tt="none">
+                        {r.errorPages} 需修复
+                      </Badge>
+                    )}
+                    {r.warnPages + r.advicePages > 0 && (
+                      <Badge color="orange" variant="light" size="sm" tt="none">
+                        {r.warnPages + r.advicePages} 有建议
+                      </Badge>
+                    )}
+                    {r.passPages > 0 && (
+                      <Badge color="green" variant="light" size="sm" tt="none">
+                        {r.passPages} 通过
+                      </Badge>
+                    )}
+                  </Group>
+                  {!compare && (
+                    <ActionIcon
+                      variant="subtle"
+                      color="gray"
+                      title="删除"
+                      aria-label="删除"
+                      onClick={(e) => remove(e, r.id)}
+                      style={{ flexShrink: 0 }}
+                    >
+                      <IconTrash size={15} />
+                    </ActionIcon>
+                  )}
+                </Group>
+              </Paper>
             );
           })}
-        </div>
+        </Stack>
       )}
-    </div>
+    </Stack>
   );
 }
 
 function DiffPanel({ diff, onClose }: { diff: ReportDiff; onClose: () => void }) {
   return (
-    <div className="card diff-panel">
-      <div className="row-between">
-        <h2 className="section-title">对比结果</h2>
-        <button className="btn small" onClick={onClose}>
+    <Paper withBorder radius="md" p="lg">
+      <Group justify="space-between" mb="sm">
+        <Text fw={600} fz="md">
+          对比结果
+        </Text>
+        <Button variant="subtle" color="gray" size="xs" onClick={onClose}>
           关闭
-        </button>
-      </div>
+        </Button>
+      </Group>
       {diff.pagesAdded.length > 0 && (
-        <p className="diff-note">新增页面：{diff.pagesAdded.map(shortUrl).join("、")}</p>
+        <Text size="sm" mb={4}>
+          新增页面：{diff.pagesAdded.map(shortUrl).join("、")}
+        </Text>
       )}
       {diff.pagesRemoved.length > 0 && (
-        <p className="diff-note">移除页面：{diff.pagesRemoved.map(shortUrl).join("、")}</p>
+        <Text size="sm" mb={4}>
+          移除页面：{diff.pagesRemoved.map(shortUrl).join("、")}
+        </Text>
       )}
       {diff.pages.map((p) => (
-        <div key={p.url} className="diff-page">
-          <div className="diff-head">
-            <span className="mono">{shortUrl(p.url)}</span>
-            <span className={p.verdictChanged ? "diff-verdict changed" : "diff-verdict"}>
+        <Box key={p.url} pt="md" mt="md" style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}>
+          <Group justify="space-between" gap="sm" wrap="wrap" mb="xs">
+            <Text size="xs" ff="monospace" truncate title={p.url} style={{ maxWidth: "60%" }}>
+              {shortUrl(p.url)}
+            </Text>
+            <Text size="xs" c={p.verdictChanged ? "orange" : "dimmed"} fw={p.verdictChanged ? 600 : 400}>
               {p.verdictBefore} → {p.verdictAfter}
-            </span>
-          </div>
+            </Text>
+          </Group>
+
           {p.fixed.length > 0 && (
-            <div className="diff-row">
-              <span className="diff-label fixed">已修复</span>
-              <div className="chips">
+            <Group gap="xs" mb="xs" align="baseline">
+              <Text size="xs" c="green" fw={600} style={{ minWidth: 44 }}>
+                已修复
+              </Text>
+              <Group gap={6}>
                 {p.fixed.map((i, idx) => (
-                  <span className="chip" key={idx}>
+                  <Badge key={idx} color="green" variant="light" size="sm" tt="none">
                     ✓ {i.title}
-                  </span>
+                  </Badge>
                 ))}
-              </div>
-            </div>
+              </Group>
+            </Group>
           )}
+
           {p.added.length > 0 && (
-            <div className="diff-row">
-              <span className="diff-label added">新增</span>
-              <div className="chips">
+            <Group gap="xs" mb="xs" align="baseline">
+              <Text size="xs" c="red" fw={600} style={{ minWidth: 44 }}>
+                新增
+              </Text>
+              <Group gap={6}>
                 {p.added.map((i, idx) => (
-                  <span className={`chip ${i.level === "error" ? "danger" : "warning"}`} key={idx}>
+                  <Badge key={idx} color={i.level === "error" ? "red" : "orange"} variant="light" size="sm" tt="none">
                     ! {i.title}
-                  </span>
+                  </Badge>
                 ))}
-              </div>
-            </div>
+              </Group>
+            </Group>
           )}
-          <div className="diff-row">
-            <span className="diff-label">未变</span>
-            <span className="muted">{p.unchanged.length} 项</span>
-          </div>
-        </div>
+
+          <Group gap="xs" align="baseline">
+            <Text size="xs" c="dimmed" fw={600} style={{ minWidth: 44 }}>
+              未变
+            </Text>
+            <Text size="xs" c="dimmed">
+              {p.unchanged.length} 项
+            </Text>
+          </Group>
+        </Box>
       ))}
-    </div>
+    </Paper>
   );
 }

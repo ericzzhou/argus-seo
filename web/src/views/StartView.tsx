@@ -1,7 +1,25 @@
 import { useState, type FormEvent } from "react";
+import {
+  Alert,
+  Badge,
+  Box,
+  Button,
+  Collapse,
+  Group,
+  NumberInput,
+  Paper,
+  SegmentedControl,
+  Stack,
+  Switch,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+  UnstyledButton,
+} from "@mantine/core";
+import { IconAdjustmentsHorizontal, IconArrowRight, IconChevronDown } from "@tabler/icons-react";
 import type { RunPayload } from "../types";
 import { getSettings } from "../settings";
-import { IconArrowRight, Toggle } from "../icons";
 
 type Mode = "page" | "list" | "crawl";
 
@@ -16,6 +34,8 @@ const MODES: Array<{ id: Mode; label: string; hint: string; placeholder: string 
   { id: "crawl", label: "整站爬取", hint: "从一个入口 URL 爬取站内页面并诊断", placeholder: "https://www.yami.com/us/en/collections/k-beauty" },
 ];
 
+const MONO_INPUT = { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" };
+
 export function StartView({ onStart, initial }: { onStart: (p: RunPayload) => void; initial?: RunPayload | null }) {
   const settings = getSettings();
   const [mode, setMode] = useState<Mode>(
@@ -28,6 +48,7 @@ export function StartView({ onStart, initial }: { onStart: (p: RunPayload) => vo
   const [maxDepth, setMaxDepth] = useState(initial?.maxDepth ?? settings.maxDepth);
   const [render, setRender] = useState(initial?.render ?? settings.render);
   const [checkExternal, setCheckExternal] = useState(initial?.checkExternal ?? settings.checkExternal);
+  const [advanced, setAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const active = MODES.find((m) => m.id === mode)!;
@@ -64,110 +85,139 @@ export function StartView({ onStart, initial }: { onStart: (p: RunPayload) => vo
   }
 
   return (
-    <div className="hero">
-      <span className="eyebrow">通用 SEO 诊断</span>
-      <h1>输入 URL，拿到结论。</h1>
-      <p className="hero-sub">
-        crawlie 负责抓取和通用检查，Argus 把结果整理成中文诊断：结论 → 需要关注 → 已通过。
-      </p>
+    <Box maw={760} mx="auto" mt="xl">
+      <Stack align="center" gap={10} mb="xl" ta="center">
+        <Badge variant="light" color="indigo" radius="xl" size="md" tt="none">
+          通用 SEO 诊断
+        </Badge>
+        <Title order={1} fz={34} lts="-0.02em">
+          输入 URL，拿到结论。
+        </Title>
+        <Text c="dimmed" maw={560} lh={1.65}>
+          crawlie 负责抓取和通用检查，Argus 把结果整理成中文诊断：结论 → 需要关注 → 已通过。
+        </Text>
+      </Stack>
 
-      <form className="start-card" onSubmit={submit}>
-        <div className="segmented" role="tablist">
-          {MODES.map((m) => (
-            <button
-              type="button"
-              key={m.id}
-              className={mode === m.id ? "on" : ""}
-              onClick={() => setMode(m.id)}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-        <p className="mode-hint">{active.hint}</p>
+      <Paper withBorder shadow="sm" radius="lg" p="xl">
+        <form onSubmit={submit}>
+          <Group justify="center" mb="xs">
+            <SegmentedControl
+              value={mode}
+              onChange={(v) => setMode(v as Mode)}
+              data={MODES.map((m) => ({ value: m.id, label: m.label }))}
+            />
+          </Group>
+          <Text size="xs" c="dimmed" ta="center" mb="md">
+            {active.hint}
+          </Text>
 
-        {mode === "list" ? (
-          <textarea
-            className="input mono textarea"
-            placeholder={active.placeholder}
-            value={list}
-            onChange={(e) => setList(e.target.value)}
-            rows={5}
-          />
-        ) : (
-          <div className="url-field">
-            <input
-              className="input mono"
+          {mode === "list" ? (
+            <Textarea
               placeholder={active.placeholder}
-              value={url}
-              autoFocus
-              onChange={(e) => setUrl(e.target.value)}
+              value={list}
+              onChange={(e) => setList(e.target.value)}
+              rows={5}
+              styles={{ input: MONO_INPUT }}
+              radius="md"
             />
-            <button className="btn primary start-btn" type="submit">
-              {mode === "crawl" ? "开始爬取" : "开始诊断"} <IconArrowRight size={15} />
-            </button>
-          </div>
-        )}
+          ) : (
+            <Group gap="sm" wrap="nowrap" align="stretch">
+              <TextInput
+                aria-label="页面 URL"
+                placeholder={active.placeholder}
+                value={url}
+                autoFocus
+                onChange={(e) => setUrl(e.target.value)}
+                styles={{ input: { ...MONO_INPUT, height: 44 } }}
+                style={{ flex: 1 }}
+                radius="md"
+              />
+              <Button type="submit" size="md" h={44} rightSection={<IconArrowRight size={16} />} radius="md">
+                {mode === "crawl" ? "开始爬取" : "开始诊断"}
+              </Button>
+            </Group>
+          )}
 
-        <details className="advanced">
-          <summary>高级选项</summary>
-          <div className="adv-grid">
-            <Toggle
-              label="AI 爬虫探测"
-              hint="用 GPTBot 等 UA 额外请求一次，查看是否被 WAF 拦截"
-              on={probeBots}
-              onChange={setProbeBots}
-            />
-            {mode === "crawl" && (
-              <>
-                <div className="field">
-                  <label htmlFor="max-pages">最大页面数</label>
-                  <input
-                    id="max-pages"
-                    className="input mono"
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={maxPages}
-                    onChange={(e) => setMaxPages(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="max-depth">最大点击深度</label>
-                  <input
-                    id="max-depth"
-                    className="input mono"
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={maxDepth}
-                    onChange={(e) => setMaxDepth(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
-                  />
-                </div>
-                <Toggle
-                  label="渲染 JS"
-                  hint="用本机 headless Chrome 渲染后再检查，较慢"
-                  on={render}
-                  onChange={setRender}
+          <Box mt="md">
+            <UnstyledButton onClick={() => setAdvanced((v) => !v)}>
+              <Group gap={5}>
+                <IconAdjustmentsHorizontal size={15} />
+                <Text size="xs" c="dimmed">
+                  高级选项
+                </Text>
+                <IconChevronDown
+                  size={14}
+                  style={{ transform: advanced ? "rotate(180deg)" : undefined, transition: "transform 150ms ease" }}
                 />
-                <Toggle
-                  label="检查外链"
-                  hint="对外链做 HEAD 检查，较慢"
-                  on={checkExternal}
-                  onChange={setCheckExternal}
-                />
-              </>
-            )}
-          </div>
-        </details>
+              </Group>
+            </UnstyledButton>
 
-        {mode === "list" && (
-          <button className="btn primary start-btn block" type="submit">
-            开始诊断 <IconArrowRight size={15} />
-          </button>
-        )}
-        {error && <p className="error-text">{error}</p>}
-      </form>
-    </div>
+            <Collapse expanded={advanced}>
+              <Stack gap="sm" mt="sm">
+                <Switch
+                  checked={probeBots}
+                  onChange={(e) => setProbeBots(e.currentTarget.checked)}
+                  label="AI 爬虫探测"
+                  description="用 GPTBot 等 UA 额外请求一次，查看是否被 WAF 拦截"
+                />
+                {mode === "crawl" && (
+                  <>
+                    <Group grow align="flex-start">
+                      <NumberInput
+                        label="最大页面数"
+                        min={1}
+                        max={200}
+                        value={maxPages}
+                        onChange={(v) => setMaxPages(Math.max(1, Math.min(200, typeof v === "number" ? v : Number(v) || 1)))}
+                        styles={{ input: MONO_INPUT }}
+                      />
+                      <NumberInput
+                        label="最大点击深度"
+                        min={1}
+                        max={10}
+                        value={maxDepth}
+                        onChange={(v) => setMaxDepth(Math.max(1, Math.min(10, typeof v === "number" ? v : Number(v) || 1)))}
+                        styles={{ input: MONO_INPUT }}
+                      />
+                    </Group>
+                    <Switch
+                      checked={render}
+                      onChange={(e) => setRender(e.currentTarget.checked)}
+                      label="渲染 JS"
+                      description="用本机 headless Chrome 渲染后再检查，较慢"
+                    />
+                    <Switch
+                      checked={checkExternal}
+                      onChange={(e) => setCheckExternal(e.currentTarget.checked)}
+                      label="检查外链"
+                      description="对外链做 HEAD 检查，较慢"
+                    />
+                  </>
+                )}
+              </Stack>
+            </Collapse>
+          </Box>
+
+          {mode === "list" && (
+            <Button
+              type="submit"
+              size="md"
+              fullWidth
+              mt="lg"
+              rightSection={<IconArrowRight size={16} />}
+              radius="md"
+            >
+              开始诊断
+            </Button>
+          )}
+
+          {error && (
+            <Alert color="red" mt="md" variant="light" py="xs">
+              {error}
+            </Alert>
+          )}
+        </form>
+      </Paper>
+    </Box>
   );
 }

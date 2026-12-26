@@ -66,7 +66,7 @@ Prerequisites: Node.js 20+, and `crawlie` (invoked with `npx -y crawlie audit`; 
 - `GET /api/reports`, `GET /api/reports/diff?from=&to=`, `GET /api/reports/:id`, `DELETE /api/reports/:id`, `GET /api/reports/:id/export?format=md|csv|json`
 - Static serving of `web/dist` resolved relative to the server source file.
 
-The React UI (`web/src/`) mirrors the crawlie desktop app in Chinese: sidebar (新建检查 / 历史报告 / 设置), StartView (单页 / URL 列表 / 整站爬取 + advanced options), ResultsView (概览 / 问题 / 页面 tabs, filters, page detail), ReportsView (saved reports + compare/diff), SettingsView (dark mode + defaults in localStorage). It only calls these APIs and contains no rule logic.
+The React UI (`web/src/`) is built with Mantine 9 (`@mantine/core`, `@tabler/icons-react`) with built-in light/dark color scheme; it mirrors the crawlie desktop app in Chinese: sidebar (新建检查 / 历史报告 / 设置), StartView (单页 / URL 列表 / 整站爬取 + advanced options), ResultsView (概览 / 问题 / 页面 tabs, filters, page detail), ReportsView (saved reports + compare/diff), SettingsView (dark mode + defaults in localStorage). It only calls these APIs and contains no rule logic.
 
 ## Conventions
 

@@ -1,11 +1,34 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
+import {
+  Badge,
+  Box,
+  Button,
+  Collapse,
+  Group,
+  Paper,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Table,
+  Tabs,
+  Text,
+  TextInput,
+  UnstyledButton,
+} from "@mantine/core";
+import { IconDownload, IconHistory, IconRefresh, IconSearch } from "@tabler/icons-react";
 import type { DiagnosisPage, DiagnosisReport, IssueLevel } from "../types";
 import { exportUrl } from "../api";
 import { fmtTime, shortUrl } from "../format";
-import { IconDownload, IconHistory, IconRefresh } from "../icons";
 
 export const LEVEL_LABEL: Record<IssueLevel, string> = { error: "需修复", warn: "警告", advice: "建议" };
 const LEVEL_ORDER: Record<IssueLevel, number> = { error: 0, warn: 1, advice: 2 };
+const LEVEL_COLOR: Record<IssueLevel, string> = { error: "red", warn: "orange", advice: "blue" };
+const LEVEL_BORDER: Record<IssueLevel, string> = {
+  error: "var(--mantine-color-red-6)",
+  warn: "var(--mantine-color-orange-6)",
+  advice: "var(--mantine-color-blue-6)",
+};
+const VERDICT_COLOR: Record<string, string> = { error: "red", warn: "orange", advice: "blue", pass: "green" };
 const VERDICT_SHORT: Record<string, string> = { error: "需修复", warn: "警告", advice: "建议", pass: "通过" };
 
 interface AggIssue {
@@ -88,234 +111,341 @@ export function ResultsView({
   const title = pages.length === 1 ? shortUrl(pages[0].url) : `${pages.length} 个页面`;
 
   return (
-    <div>
-      <div className="result-bar">
-        <div className="result-heading">
-          <h1 className="result-title" title={pages.length === 1 ? pages[0].url : title}>{title}</h1>
-          <p className="result-sub">
+    <Stack gap="md">
+      <Group justify="space-between" align="flex-start" gap="md" wrap="wrap">
+        <Box style={{ flex: "1 1 320px", minWidth: 0 }}>
+          <Text
+            component="h1"
+            fw={700}
+            fz={22}
+            lts="-0.01em"
+            truncate="end"
+            title={pages.length === 1 ? pages[0].url : title}
+            m={0}
+          >
+            {title}
+          </Text>
+          <Text size="xs" c="dimmed" mt={2}>
             诊断时间：{fmtTime(report.generatedAt)}
             {report.id ? ` · 报告 ${report.id}` : ""}
-          </p>
-        </div>
-        <div className="result-actions">
+          </Text>
+        </Box>
+        <Group gap="xs" wrap="wrap">
           {report.id && (
             <>
-              <a className="btn" href={exportUrl(report.id, "md")}>
-                <IconDownload size={15} /> MD
-              </a>
-              <a className="btn" href={exportUrl(report.id, "csv")}>
+              <Button
+                component="a"
+                href={exportUrl(report.id, "md")}
+                variant="default"
+                size="xs"
+                leftSection={<IconDownload size={14} />}
+              >
+                MD
+              </Button>
+              <Button component="a" href={exportUrl(report.id, "csv")} variant="default" size="xs">
                 CSV
-              </a>
-              <a className="btn" href={exportUrl(report.id, "json")}>
+              </Button>
+              <Button component="a" href={exportUrl(report.id, "json")} variant="default" size="xs">
                 JSON
-              </a>
+              </Button>
             </>
           )}
-          <button className="btn" onClick={onRestart}>
-            <IconRefresh size={15} /> 重新检查
-          </button>
-          <button className="btn" onClick={onReports}>
-            <IconHistory size={15} /> 历史报告
-          </button>
-        </div>
-      </div>
+          <Button variant="default" size="xs" leftSection={<IconRefresh size={14} />} onClick={onRestart}>
+            重新检查
+          </Button>
+          <Button variant="default" size="xs" leftSection={<IconHistory size={14} />} onClick={onReports}>
+            历史报告
+          </Button>
+        </Group>
+      </Group>
 
-      <div className="tabs">
-        <TabButton id="overview" tab={tab} set={setTab}>
-          概览
-        </TabButton>
-        <TabButton id="issues" tab={tab} set={setTab} count={totals.issues}>
-          问题
-        </TabButton>
-        <TabButton id="pages" tab={tab} set={setTab} count={pages.length}>
-          页面
-        </TabButton>
-      </div>
+      <Tabs value={tab} onChange={(v) => setTab((v as Tab) ?? "overview")} variant="default">
+        <Tabs.List>
+          <Tabs.Tab value="overview">概览</Tabs.Tab>
+          <Tabs.Tab value="issues">
+            <Group gap={6}>
+              问题
+              <Badge size="xs" variant="light" color="gray">
+                {totals.issues}
+              </Badge>
+            </Group>
+          </Tabs.Tab>
+          <Tabs.Tab value="pages">
+            <Group gap={6}>
+              页面
+              <Badge size="xs" variant="light" color="gray">
+                {pages.length}
+              </Badge>
+            </Group>
+          </Tabs.Tab>
+        </Tabs.List>
 
-      {tab === "overview" && (
-        <div className="overview">
-          <div className="stats">
-            <StatCard label="页面" value={pages.length} />
-            <StatCard label="需修复" value={totals.error} tone="error" />
-            <StatCard label="有建议" value={totals.warn + totals.advice} tone="warn" />
-            <StatCard label="通过" value={totals.pass} tone="pass" />
-            <StatCard label="已通过检查" value={totals.passedChecks} />
-            <StatCard label="已折叠提示" value={totals.folded} />
-          </div>
+        <Tabs.Panel value="overview" pt="md">
+          <Stack gap="lg">
+            <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }} spacing="sm">
+              <StatCard label="页面" value={pages.length} />
+              <StatCard label="需修复" value={totals.error} color="red" />
+              <StatCard label="有建议" value={totals.warn + totals.advice} color="orange" />
+              <StatCard label="通过" value={totals.pass} color="green" />
+              <StatCard label="已通过检查" value={totals.passedChecks} />
+              <StatCard label="已折叠提示" value={totals.folded} />
+            </SimpleGrid>
 
-          <h2 className="section-title">需要关注（{allIssues.length} 类）</h2>
-          {allIssues.length === 0 ? (
-            <p className="empty">没有发现需要处理的问题。</p>
-          ) : (
-            <div className="issue-list">
-              {allIssues.slice(0, 8).map((g, i) => (
-                <IssueGroupCard key={i} group={g} onOpenPage={openPage} />
-              ))}
-              {allIssues.length > 8 && (
-                <button className="link-btn" onClick={() => setTab("issues")}>
-                  查看全部 {allIssues.length} 类问题 →
-                </button>
+            <Box>
+              <Text fw={600} fz="md" mb="sm">
+                需要关注（{allIssues.length} 类）
+              </Text>
+              {allIssues.length === 0 ? (
+                <Text c="dimmed" size="sm">
+                  没有发现需要处理的问题。
+                </Text>
+              ) : (
+                <Stack gap="sm">
+                  {allIssues.slice(0, 8).map((g, i) => (
+                    <IssueGroupCard key={i} group={g} onOpenPage={openPage} />
+                  ))}
+                  {allIssues.length > 8 && (
+                    <UnstyledButton onClick={() => setTab("issues")}>
+                      <Text size="sm" c="indigo" fw={500}>
+                        查看全部 {allIssues.length} 类问题 →
+                      </Text>
+                    </UnstyledButton>
+                  )}
+                </Stack>
               )}
-            </div>
-          )}
+            </Box>
 
-          <h2 className="section-title">逐页结论</h2>
-          <div className="page-cards">
-            {pages.map((p) => (
-              <button key={p.url} className="page-card" onClick={() => openPage(p.url)}>
-                <span className={`badge ${p.verdictLevel}`}>{p.verdict}</span>
-                <span className="page-card-url mono" title={p.url}>{shortUrl(p.url)}</span>
-                <span className="page-card-meta">
-                  {p.issues.length} 个问题 · 折叠 {p.mutedCount}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+            <Box>
+              <Text fw={600} fz="md" mb="sm">
+                逐页结论
+              </Text>
+              <Stack gap="xs">
+                {pages.map((p) => (
+                  <Paper
+                    key={p.url}
+                    withBorder
+                    radius="md"
+                    p="sm"
+                    className="clickable-card"
+                    onClick={() => openPage(p.url)}
+                  >
+                    <Group gap="sm" wrap="nowrap">
+                      <Badge
+                        color={VERDICT_COLOR[p.verdictLevel]}
+                        variant="light"
+                        tt="none"
+                        style={{ flexShrink: 0 }}
+                      >
+                        {p.verdictLevel === "warn" || p.verdictLevel === "advice"
+                          ? "有建议"
+                          : VERDICT_SHORT[p.verdictLevel] ?? p.verdictLevel}
+                      </Badge>
+                      <Text size="xs" ff="monospace" truncate title={p.url} style={{ flex: 1, minWidth: 0 }}>
+                        {shortUrl(p.url)}
+                      </Text>
+                      <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+                        {p.issues.length} 个问题 · 折叠 {p.mutedCount}
+                      </Text>
+                    </Group>
+                  </Paper>
+                ))}
+              </Stack>
+            </Box>
+          </Stack>
+        </Tabs.Panel>
 
-      {tab === "issues" && (
-        <div>
-          <div className="filters">
-            {(["all", "error", "warn", "advice"] as const).map((lv) => (
-              <button
-                key={lv}
-                className={`filter-chip${levelFilter === lv ? " active" : ""}`}
-                onClick={() => setLevelFilter(lv)}
-              >
-                {lv === "all" ? "全部" : LEVEL_LABEL[lv]}
-              </button>
-            ))}
-            <input
-              className="input search"
-              placeholder="搜索问题、证据、URL…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-          {filtered.length === 0 ? (
-            <p className="empty">没有匹配的问题。</p>
-          ) : (
-            <div className="issue-list">
-              {filtered.map((g, i) => (
-                <IssueGroupCard key={i} group={g} onOpenPage={openPage} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+        <Tabs.Panel value="issues" pt="md">
+          <Stack gap="md">
+            <Group gap="sm" wrap="wrap">
+              <SegmentedControl
+                size="xs"
+                value={levelFilter}
+                onChange={(v) => setLevelFilter(v as IssueLevel | "all")}
+                data={[
+                  { value: "all", label: "全部" },
+                  { value: "error", label: "需修复" },
+                  { value: "warn", label: "警告" },
+                  { value: "advice", label: "建议" },
+                ]}
+              />
+              <TextInput
+                placeholder="搜索问题、证据、URL…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                leftSection={<IconSearch size={15} />}
+                size="xs"
+                style={{ flex: 1, minWidth: 200 }}
+              />
+            </Group>
+            {filtered.length === 0 ? (
+              <Text c="dimmed" size="sm">
+                没有匹配的问题。
+              </Text>
+            ) : (
+              <Stack gap="sm">
+                {filtered.map((g, i) => (
+                  <IssueGroupCard key={i} group={g} onOpenPage={openPage} />
+                ))}
+              </Stack>
+            )}
+          </Stack>
+        </Tabs.Panel>
 
-      {tab === "pages" && (
-        <div className="pages-layout">
-          <table className="pages-table">
-            <thead>
-              <tr>
-                <th>结论</th>
-                <th>URL</th>
-                <th>状态</th>
-                <th>Title</th>
-                <th>问题</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pages.map((p) => (
-                <tr
-                  key={p.url}
-                  className={openPageUrl === p.url ? "selected" : ""}
-                  onClick={() => setOpenPageUrl(p.url)}
-                >
-                  <td>
-                    <span className={`badge ${p.verdictLevel}`}>{VERDICT_SHORT[p.verdictLevel]}</span>
-                  </td>
-                  <td className="mono url-cell" title={p.url}>{shortUrl(p.url)}</td>
-                  <td>{p.status}</td>
-                  <td className="title-cell">{p.title || "（空）"}</td>
-                  <td>{p.issues.length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {page ? <PageDetail page={page} /> : <p className="empty">点击其中一个页面查看详情。</p>}
-        </div>
-      )}
-    </div>
+        <Tabs.Panel value="pages" pt="md">
+          <Stack gap="md">
+            <Paper withBorder radius="md" style={{ overflow: "hidden" }}>
+              <Table highlightOnHover verticalSpacing="sm" style={{ tableLayout: "fixed" }}>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th style={{ width: 88 }}>结论</Table.Th>
+                    <Table.Th>URL</Table.Th>
+                    <Table.Th style={{ width: 64 }}>状态</Table.Th>
+                    <Table.Th style={{ width: "30%" }}>Title</Table.Th>
+                    <Table.Th style={{ width: 56 }}>问题</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {pages.map((p) => (
+                    <Table.Tr
+                      key={p.url}
+                      onClick={() => setOpenPageUrl(p.url)}
+                      style={{
+                        cursor: "pointer",
+                        background:
+                          openPageUrl === p.url ? "var(--mantine-primary-color-light)" : undefined,
+                      }}
+                    >
+                      <Table.Td>
+                        <Badge color={VERDICT_COLOR[p.verdictLevel]} variant="light" size="sm" tt="none">
+                          {VERDICT_SHORT[p.verdictLevel] ?? p.verdictLevel}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="xs" ff="monospace" truncate title={p.url}>
+                          {shortUrl(p.url)}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="xs">{p.status}</Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="xs" c="dimmed" truncate title={p.title}>
+                          {p.title || "（空）"}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="xs">{p.issues.length}</Text>
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Paper>
+            {page ? (
+              <PageDetail page={page} />
+            ) : (
+              <Text size="sm" c="dimmed">
+                点击其中一个页面查看详情。
+              </Text>
+            )}
+          </Stack>
+        </Tabs.Panel>
+      </Tabs>
+    </Stack>
   );
 }
 
-function TabButton({
-  id,
-  tab,
-  set,
-  count,
-  children,
-}: {
-  id: Tab;
-  tab: Tab;
-  set: (t: Tab) => void;
-  count?: number;
-  children: ReactNode;
-}) {
+function StatCard({ label, value, color }: { label: string; value: number; color?: string }) {
   return (
-    <button className={`tab${tab === id ? " active" : ""}`} onClick={() => set(id)}>
-      {children}
-      {count !== undefined && <span className="count">{count}</span>}
-    </button>
-  );
-}
-
-function StatCard({ label, value, tone }: { label: string; value: number; tone?: "error" | "warn" | "pass" }) {
-  return (
-    <div className={`stat-card${tone ? ` ${tone}` : ""}`}>
-      <span className="stat-value">{value}</span>
-      <span className="stat-label">{label}</span>
-    </div>
+    <Paper withBorder radius="md" p="md" ta="center">
+      <Text fw={700} fz={24} lh={1.2} c={color}>
+        {value}
+      </Text>
+      <Text size="xs" c="dimmed" mt={4}>
+        {label}
+      </Text>
+    </Paper>
   );
 }
 
 function IssueGroupCard({ group, onOpenPage }: { group: AggIssue; onOpenPage: (url: string) => void }) {
   return (
-    <article className={`issue-card ${group.level}`}>
-      <div className="issue-head">
-        <span className={`sev ${group.level}`}>{LEVEL_LABEL[group.level]}</span>
-        <span className="issue-title">{group.title}</span>
-        {group.pages.length > 1 && <span className="issue-count">{group.pages.length} 个页面</span>}
-      </div>
-      <div className="fix">
-        <span className="label">怎么改</span>
-        {group.fix}
-      </div>
-      <ul className="issue-pages">
+    <Paper withBorder radius="md" p="md" style={{ borderLeft: `3px solid ${LEVEL_BORDER[group.level]}` }}>
+      <Group gap="xs" wrap="nowrap">
+        <Badge color={LEVEL_COLOR[group.level]} variant="light" size="sm" tt="none" style={{ flexShrink: 0 }}>
+          {LEVEL_LABEL[group.level]}
+        </Badge>
+        <Text fw={600} size="sm">
+          {group.title}
+        </Text>
+        {group.pages.length > 1 && (
+          <Text size="xs" c="dimmed" ml="auto" style={{ whiteSpace: "nowrap" }}>
+            {group.pages.length} 个页面
+          </Text>
+        )}
+      </Group>
+      <Group gap={8} mt={8} wrap="nowrap" align="flex-start">
+        <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+          怎么改
+        </Text>
+        <Text size="sm">{group.fix}</Text>
+      </Group>
+      <Stack gap={3} mt={8}>
         {group.pages.slice(0, 6).map((pg, i) => (
-          <li key={i}>
-            <button className="link-btn mono" title={pg.url} onClick={() => onOpenPage(pg.url)}>
-              {shortUrl(pg.url)}
-            </button>
-            {pg.evidence.length > 0 && <span className="issue-evidence">{pg.evidence.join("；")}</span>}
-          </li>
+          <Group key={i} gap={8} wrap="nowrap" align="baseline">
+            <UnstyledButton
+              onClick={() => onOpenPage(pg.url)}
+              title={pg.url}
+              style={{ flex: "0 1 auto", minWidth: 0, maxWidth: "50%" }}
+            >
+              <Text size="xs" ff="monospace" c="indigo" truncate>
+                {shortUrl(pg.url)}
+              </Text>
+            </UnstyledButton>
+            {pg.evidence.length > 0 && (
+              <Text size="xs" c="dimmed" style={{ flex: 1, minWidth: 0 }} lineClamp={2}>
+                {pg.evidence.join("；")}
+              </Text>
+            )}
+          </Group>
         ))}
-        {group.pages.length > 6 && <li className="muted">另有 {group.pages.length - 6} 个页面</li>}
-      </ul>
-    </article>
+        {group.pages.length > 6 && (
+          <Text size="xs" c="dimmed">
+            另有 {group.pages.length - 6} 个页面
+          </Text>
+        )}
+      </Stack>
+    </Paper>
   );
 }
 
 function Fact({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="fact">
-      <span className="fact-label">{label}</span>
-      <span className={`fact-value${mono ? " mono" : ""}`}>{value}</span>
-    </div>
+    <Box p="sm" style={{ background: "var(--mantine-color-default-hover)", borderRadius: 8, minWidth: 0 }}>
+      <Text size="xs" c="dimmed" mb={2}>
+        {label}
+      </Text>
+      <Text size="sm" ff={mono ? "monospace" : undefined} style={{ overflowWrap: "anywhere" }}>
+        {value}
+      </Text>
+    </Box>
   );
 }
 
 function PageDetail({ page }: { page: DiagnosisPage }) {
+  const [mutedOpen, setMutedOpen] = useState(false);
   return (
-    <div className="page-detail">
-      <div className="detail-head">
-        <h2 className="section-title mono" title={page.url}>{shortUrl(page.url)}</h2>
-        <span className={`badge ${page.verdictLevel}`}>{page.verdict}</span>
-      </div>
-      <div className="facts">
+    <Paper withBorder radius="md" p="lg">
+      <Group justify="space-between" align="flex-start" gap="sm" wrap="nowrap">
+        <Text fw={600} ff="monospace" size="sm" truncate title={page.url} style={{ flex: 1, minWidth: 0 }}>
+          {shortUrl(page.url)}
+        </Text>
+        <Badge color={VERDICT_COLOR[page.verdictLevel]} variant="light" tt="none" style={{ flexShrink: 0 }}>
+          {page.verdict}
+        </Badge>
+      </Group>
+
+      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" mt="md">
         <Fact label="Title" value={page.title || "（空）"} />
         <Fact label="Meta Description" value={page.metaDescription || "（空）"} />
         <Fact label="H1" value={page.h1.length ? page.h1.join(" / ") : "（空）"} />
@@ -327,60 +457,90 @@ function PageDetail({ page }: { page: DiagnosisPage }) {
           label="结构化数据"
           value={page.schemaTypes.length ? page.schemaTypes.join(", ") : "（无）"}
         />
-      </div>
+      </SimpleGrid>
 
       {page.issues.length > 0 && (
-        <>
-          <h3 className="section-title small">需要关注（{page.issues.length}）</h3>
-          <div className="issue-list">
+        <Box mt="lg">
+          <Text fw={600} size="sm" c="dimmed" mb="xs">
+            需要关注（{page.issues.length}）
+          </Text>
+          <Stack gap="sm">
             {page.issues.map((it, i) => (
-              <article key={i} className={`issue-card ${it.level}`}>
-                <div className="issue-head">
-                  <span className={`sev ${it.level}`}>{LEVEL_LABEL[it.level]}</span>
-                  <span className="issue-title">{it.title}</span>
-                </div>
+              <Paper
+                key={i}
+                withBorder
+                radius="md"
+                p="sm"
+                style={{ borderLeft: `3px solid ${LEVEL_BORDER[it.level]}` }}
+              >
+                <Group gap="xs" wrap="nowrap">
+                  <Badge
+                    color={LEVEL_COLOR[it.level]}
+                    variant="light"
+                    size="sm"
+                    tt="none"
+                    style={{ flexShrink: 0 }}
+                  >
+                    {LEVEL_LABEL[it.level]}
+                  </Badge>
+                  <Text fw={600} size="sm">
+                    {it.title}
+                  </Text>
+                </Group>
                 {it.evidence.length > 0 && (
-                  <ul className="evidence">
+                  <Stack gap={2} mt={6} pl="xs">
                     {it.evidence.map((ev, j) => (
-                      <li key={j}>{ev}</li>
+                      <Text key={j} size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
+                        • {ev}
+                      </Text>
                     ))}
-                  </ul>
+                  </Stack>
                 )}
-                <div className="fix">
-                  <span className="label">怎么改</span>
-                  {it.fix}
-                </div>
-              </article>
+                <Group gap={8} mt={8} wrap="nowrap" align="flex-start">
+                  <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+                    怎么改
+                  </Text>
+                  <Text size="sm">{it.fix}</Text>
+                </Group>
+              </Paper>
             ))}
-          </div>
-        </>
+          </Stack>
+        </Box>
       )}
 
       {page.passed.length > 0 && (
-        <>
-          <h3 className="section-title small">已通过（{page.passed.length}）</h3>
-          <div className="chips">
+        <Box mt="lg">
+          <Text fw={600} size="sm" c="dimmed" mb="xs">
+            已通过（{page.passed.length}）
+          </Text>
+          <Group gap={6}>
             {page.passed.map((c, i) => (
-              <span className="chip" key={i}>
+              <Badge key={i} color="green" variant="light" radius="xl" size="sm" tt="none">
                 ✓ {c}
-              </span>
+              </Badge>
             ))}
-          </div>
-        </>
+          </Group>
+        </Box>
       )}
 
       {page.mutedCount > 0 && (
-        <details className="muted-details">
-          <summary>已折叠的低优先提示（{page.mutedCount} 条）</summary>
-          <div className="chips">
-            {page.muted.map((m) => (
-              <span className="chip muted" key={m.rule}>
-                {m.rule} ×{m.count}
-              </span>
-            ))}
-          </div>
-        </details>
+        <Box mt="md">
+          <UnstyledButton onClick={() => setMutedOpen((v) => !v)}>
+            <Text size="xs" c="dimmed">
+              {mutedOpen ? "▾" : "▸"} 已折叠的低优先提示（{page.mutedCount} 条）
+            </Text>
+          </UnstyledButton>
+          <Collapse expanded={mutedOpen}>
+            <Group gap={6} mt="xs">
+              {page.muted.map((m) => (
+                <Badge key={m.rule} color="gray" variant="light" radius="xl" size="xs" tt="none">
+                  {m.rule} ×{m.count}
+                </Badge>
+              ))}
+            </Group>
+          </Collapse>
+        </Box>
       )}
-    </div>
+    </Paper>
   );
 }
