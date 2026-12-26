@@ -257,7 +257,7 @@ code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .tab .count { font-size: 11px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 6px; color: var(--muted); }
 
 /* Stats */
-.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 20px; }
 .stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 10px; text-align: center; }
 .stat-value { display: block; font-size: 22px; font-weight: 700; }
 .stat-label { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }

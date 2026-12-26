@@ -59,6 +59,7 @@ export function ResultsView({
       pass: pages.filter((p) => p.verdictLevel === "pass").length,
       issues: pages.reduce((n, p) => n + p.issues.length, 0),
       folded: pages.reduce((n, p) => n + p.mutedCount, 0),
+      passedChecks: pages.reduce((n, p) => n + p.passed.length, 0),
     }),
     [pages],
   );
@@ -138,6 +139,7 @@ export function ResultsView({
             <StatCard label="需修复" value={totals.error} tone="error" />
             <StatCard label="有建议" value={totals.warn + totals.advice} tone="warn" />
             <StatCard label="通过" value={totals.pass} tone="pass" />
+            <StatCard label="已通过检查" value={totals.passedChecks} />
             <StatCard label="已折叠提示" value={totals.folded} />
           </div>
 

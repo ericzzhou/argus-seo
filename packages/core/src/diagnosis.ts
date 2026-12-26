@@ -380,8 +380,8 @@ function diagnosePage(
     verdict = `有建议（${warns} 个警告${advices ? `，${advices} 个建议` : ""}）`;
     verdictLevel = "warn";
   } else if (advices > 0) {
-    verdict = `有建议（${advices} 个提示）`;
-    verdictLevel = "advice";
+    verdict = `通过（另有 ${advices} 个可选提示）`;
+    verdictLevel = "pass";
   } else {
     verdict = "通过";
     verdictLevel = "pass";
