@@ -1,11 +1,12 @@
 // 诊断层：读取 crawlie 的 JSON 输出，生成中文、结论先行的 SEO 诊断报告。
 // crawlie 负责采集与通用规则；这里负责过滤噪音、翻译、按根因合并。
 
-import { runCrawlie } from "./crawlie.js";
+import { runCrawlie, runCrawlieCrawl } from "./crawlie.js";
 import type {
   CrawlieIssue,
   CrawliePage,
   CrawlieRaw,
+  CrawlOptions,
   DiagnoseOptions,
   DiagnosisIssue,
   DiagnosisPage,
@@ -204,6 +205,10 @@ function textLen(s: string | undefined | null): number {
   return [...(s ?? "")].length;
 }
 
+function num(v: unknown, fallback = 0): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
 function selfCanonical(page: CrawliePage): boolean {
   if (!page.canonical || !page.url) return false;
   try {
@@ -374,8 +379,16 @@ function diagnosePage(
     finalUrl: page.finalUrl ?? url,
     status: page.status ?? 0,
     title: page.title ?? "",
+    metaDescription: page.metaDescription ?? "",
+    h1: Array.isArray(page.h1) ? page.h1 : [],
+    wordCount: num(page.wordCount),
+    schemaTypes: Array.isArray(page.schemaTypes) ? page.schemaTypes : [],
     canonical: page.canonical ?? "",
     metaRobots: page.metaRobots ?? "",
+    hops: Array.isArray(page.redirectChain) ? page.redirectChain.length : 0,
+    responseTimeMs: num(page.responseTimeMs),
+    sizeBytes: num(page.sizeBytes),
+    indexable: Boolean(page.indexable),
     verdict,
     verdictLevel,
     issues: out,
@@ -423,6 +436,26 @@ export async function diagnoseUrls(urls: string[], options: DiagnoseOptions = {}
     bin: options.crawlieBin,
     probeBots: options.probeBots,
     savePath: options.crawlieRawPath,
+  });
+  if (!crawlie) {
+    throw new Error("crawlie 执行失败，请确认已安装 crawlie，或使用 --crawlie-bin 指定路径");
+  }
+  return buildDiagnosis((crawlie.raw ?? {}) as CrawlieRaw, { crawlieRawPath: crawlie.rawPath });
+}
+
+/** 整站爬取（`crawlie crawl`）后生成同一套诊断报告。 */
+export async function diagnoseCrawl(url: string, options: CrawlOptions = {}): Promise<DiagnosisReport> {
+  if (!url) throw new Error("需要一个 URL");
+  const crawlie = await runCrawlieCrawl(url, {
+    bin: options.crawlieBin,
+    probeBots: options.probeBots,
+    savePath: options.crawlieRawPath,
+    maxPages: options.maxPages,
+    maxDepth: options.maxDepth,
+    render: options.render,
+    checkExternal: options.checkExternal,
+    respectRobots: options.respectRobots,
+    useSitemap: options.useSitemap,
   });
   if (!crawlie) {
     throw new Error("crawlie 执行失败，请确认已安装 crawlie，或使用 --crawlie-bin 指定路径");

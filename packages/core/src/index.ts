@@ -1,7 +1,8 @@
-export { runCrawlie } from "./crawlie.js";
+export { runCrawlie, runCrawlieCrawl } from "./crawlie.js";
 export {
   buildDiagnosis,
   diagnoseUrls,
+  diagnoseCrawl,
   diagnosisToMarkdown,
   diagnosisToJson,
   diagnosisToCsv,
@@ -11,4 +12,5 @@ export {
   RULE_ZH,
   RULE_POLICY,
 } from "./diagnosis.js";
+export { ReportStore, diffReports, reportMeta, newReportId } from "./reports.js";
 export * from "./types.js";

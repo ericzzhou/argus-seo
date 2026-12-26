@@ -20,6 +20,7 @@ npm run build:web                      # vite build -> web/dist (required before
 npm run cli -- check "URL"             # single URL diagnosis (markdown output)
 npm run cli -- check "URL" --out-dir ./out
 npm run cli -- check "URL" --format json
+npm run cli -- crawl "URL" --max-pages 50 --max-depth 4   # whole-site crawl (crawlie crawl)
 npm run cli -- batch --file urls.txt --out-dir ./out
 npm run cli -- batch --sitemap "..." --max-urls 20
 npm run cli -- rules --format pretty   # show diagnosis-layer policy (muted rules + Chinese labels)
@@ -56,7 +57,13 @@ Prerequisites: Node.js 20+, and `crawlie` (invoked with `npx -y crawlie audit`; 
 
 ## Web server
 
-`packages/cli/src/server.ts` is a Hono app: `GET /api/health`, `GET /api/rules` (returns `RULE_POLICY`), `POST /api/audits` (`{ url, probeBots? }` → `DiagnosisReport`), plus static serving of `web/dist` resolved relative to the server source file. The React UI (`web/src/App.tsx`) only calls these APIs and contains no rule logic.
+`packages/cli/src/server.ts` is a Hono app:
+- `GET /api/health`, `GET /api/rules` (returns `RULE_POLICY`)
+- `POST /api/audits` (`{ url?, urls?, mode?: "audit" | "crawl", probeBots?, maxPages?, maxDepth?, render?, checkExternal? }` → `DiagnosisReport`, saved via `ReportStore` to `out/reports/`, returns `id`)
+- `GET /api/reports`, `GET /api/reports/diff?from=&to=`, `GET /api/reports/:id`, `DELETE /api/reports/:id`, `GET /api/reports/:id/export?format=md|csv|json`
+- Static serving of `web/dist` resolved relative to the server source file.
+
+The React UI (`web/src/`) mirrors the crawlie desktop app in Chinese: sidebar (新建检查 / 历史报告 / 设置), StartView (单页 / URL 列表 / 整站爬取 + advanced options), ResultsView (概览 / 问题 / 页面 tabs, filters, page detail), ReportsView (saved reports + compare/diff), SettingsView (dark mode + defaults in localStorage). It only calls these APIs and contains no rule logic.
 
 ## Conventions
 

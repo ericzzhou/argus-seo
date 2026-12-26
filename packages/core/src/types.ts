@@ -17,8 +17,16 @@ export interface DiagnosisPage {
   finalUrl: string;
   status: number;
   title: string;
+  metaDescription: string;
+  h1: string[];
+  wordCount: number;
+  schemaTypes: string[];
   canonical: string;
   metaRobots: string;
+  hops: number;
+  responseTimeMs: number;
+  sizeBytes: number;
+  indexable: boolean;
   verdict: string;
   verdictLevel: IssueLevel | "pass";
   issues: DiagnosisIssue[];
@@ -29,6 +37,8 @@ export interface DiagnosisPage {
 }
 
 export interface DiagnosisReport {
+  id?: string;
+  savedAt?: number;
   generatedAt: string;
   pages: DiagnosisPage[];
   crawlieRawPath?: string;
@@ -75,4 +85,47 @@ export interface DiagnoseOptions {
   crawlieBin?: string;
   probeBots?: boolean;
   crawlieRawPath?: string;
+}
+
+export interface CrawlOptions {
+  crawlieBin?: string;
+  probeBots?: boolean;
+  crawlieRawPath?: string;
+  maxPages?: number;
+  maxDepth?: number;
+  render?: boolean;
+  checkExternal?: boolean;
+  respectRobots?: boolean;
+  useSitemap?: boolean;
+}
+
+export interface ReportMeta {
+  id: string;
+  savedAt: number;
+  urls: string[];
+  pageCount: number;
+  errorPages: number;
+  warnPages: number;
+  advicePages: number;
+  passPages: number;
+  issueCount: number;
+  mutedCount: number;
+}
+
+export interface ReportDiffPage {
+  url: string;
+  verdictBefore: string;
+  verdictAfter: string;
+  verdictChanged: boolean;
+  fixed: DiagnosisIssue[];
+  added: DiagnosisIssue[];
+  unchanged: DiagnosisIssue[];
+}
+
+export interface ReportDiff {
+  from: { id: string; savedAt: number };
+  to: { id: string; savedAt: number };
+  pagesAdded: string[];
+  pagesRemoved: string[];
+  pages: ReportDiffPage[];
 }

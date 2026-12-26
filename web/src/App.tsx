@@ -1,172 +1,136 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { DiagnosisReport, RunPayload } from "./types";
+import { runAudit } from "./api";
+import { applyTheme, currentTheme } from "./theme";
+import { StartView } from "./views/StartView";
+import { RunningView } from "./views/RunningView";
+import { ResultsView } from "./views/ResultsView";
+import { ReportsView } from "./views/ReportsView";
+import { SettingsView } from "./views/SettingsView";
+import { IconChevron, IconHistory, IconSearch, IconSettings } from "./icons";
 
-interface DiagnosisIssue {
-  level: "error" | "warn" | "advice";
-  title: string;
-  evidence: string[];
-  fix: string;
-}
-
-interface MutedRuleCount {
-  rule: string;
-  count: number;
-}
-
-interface DiagnosisPage {
-  url: string;
-  finalUrl: string;
-  status: number;
-  title: string;
-  canonical: string;
-  metaRobots: string;
-  verdict: string;
-  verdictLevel: "error" | "warn" | "advice" | "pass";
-  issues: DiagnosisIssue[];
-  passed: string[];
-  muted: MutedRuleCount[];
-  mutedCount: number;
-  rawIssueCount: number;
-}
-
-interface DiagnosisReport {
-  generatedAt: string;
-  pages: DiagnosisPage[];
-  crawlieRawPath?: string;
-}
-
-const LEVEL_LABEL: Record<DiagnosisIssue["level"], string> = {
-  error: "需修复",
-  warn: "警告",
-  advice: "建议",
-};
+type Phase =
+  | { name: "start" }
+  | { name: "running"; target: string; startedAt: number }
+  | { name: "result"; report: DiagnosisReport }
+  | { name: "reports" }
+  | { name: "settings" }
+  | { name: "error"; message: string };
 
 export default function App() {
-  const [url, setUrl] = useState("https://www.yami.com/us/en/story/where-to-buy-korean-skincare");
-  const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState("等待检查");
-  const [report, setReport] = useState<DiagnosisReport | null>(null);
-
-  async function runAudit() {
-    if (!url.trim()) {
-      setStatus("请输入 URL");
-      return;
-    }
-    setLoading(true);
-    setReport(null);
-    setStatus("检查中（crawlie 采集 + 通用检查）...");
+  const [phase, setPhase] = useState<Phase>({ name: "start" });
+  const [lastPayload, setLastPayload] = useState<RunPayload | null>(null);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
-      const resp = await fetch("/api/audits", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: url.trim() }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error ?? `HTTP ${resp.status}`);
-      setReport(data as DiagnosisReport);
-      const page = (data as DiagnosisReport).pages[0];
-      setStatus(page ? `检查完成：${page.verdict}` : "检查完成");
+      return localStorage.getItem("argus-sidebar-collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    applyTheme(currentTheme());
+  }, []);
+
+  async function start(payload: RunPayload) {
+    setLastPayload(payload);
+    const target =
+      payload.mode === "crawl"
+        ? payload.urls[0]
+        : payload.urls.length > 1
+          ? `${payload.urls.length} 个 URL`
+          : payload.urls[0];
+    setPhase({ name: "running", target, startedAt: Date.now() });
+    try {
+      const report = await runAudit(payload);
+      setPhase({ name: "result", report });
     } catch (err) {
-      setStatus(`检查失败：${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setLoading(false);
+      setPhase({ name: "error", message: err instanceof Error ? err.message : String(err) });
     }
   }
 
-  return (
-    <main className="container">
-      <header className="app-header">
-        <h1>Argus · SEO 诊断</h1>
-        <p className="subtitle">crawlie 采集与通用检查 + 中文诊断层</p>
-      </header>
+  function toggleCollapsed() {
+    setCollapsed((c) => {
+      const next = !c;
+      try {
+        localStorage.setItem("argus-sidebar-collapsed", next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
 
-      <section className="panel">
-        <label className="field-label" htmlFor="url-input">页面 URL</label>
-        <div className="url-row">
-          <input
-            id="url-input"
-            data-testid="url-input"
-            type="url"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !loading) void runAudit();
-            }}
-            placeholder="https://www.yami.com/..."
-          />
-          <button id="run-btn" data-testid="run-btn" type="button" onClick={runAudit} disabled={loading}>
-            {loading ? "检查中..." : "检查"}
+  const inAudit =
+    phase.name === "start" || phase.name === "running" || phase.name === "result" || phase.name === "error";
+
+  return (
+    <div className="app">
+      <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
+        <button className="brand" onClick={() => setPhase({ name: "start" })} aria-label="Argus">
+          <span className="brand-mark">A</span>
+          {!collapsed && <span className="brand-name">Argus</span>}
+        </button>
+        <nav className="nav">
+          <button
+            className={`nav-item${inAudit ? " active" : ""}`}
+            onClick={() => setPhase({ name: "start" })}
+            title="新建检查"
+          >
+            <IconSearch />
+            {!collapsed && <span>新建检查</span>}
+          </button>
+          <button
+            className={`nav-item${phase.name === "reports" ? " active" : ""}`}
+            onClick={() => setPhase({ name: "reports" })}
+            title="历史报告"
+          >
+            <IconHistory />
+            {!collapsed && <span>历史报告</span>}
+          </button>
+        </nav>
+        <div className="nav-foot">
+          <button
+            className={`nav-item${phase.name === "settings" ? " active" : ""}`}
+            onClick={() => setPhase({ name: "settings" })}
+            title="设置"
+          >
+            <IconSettings />
+            {!collapsed && <span>设置</span>}
+          </button>
+          <button className="nav-item icon-only" onClick={toggleCollapsed} title={collapsed ? "展开侧栏" : "收起侧栏"}>
+            <IconChevron size={15} />
           </button>
         </div>
-        <p id="status" data-testid="status" className="status">{status}</p>
-      </section>
+      </aside>
 
-      {report?.pages.map((page) => (
-        <section className="panel" key={page.url} data-testid="page-panel">
-          <div className="page-head">
-            <div className={`verdict verdict-${page.verdictLevel}`} data-testid="verdict">
-              {page.verdict}
-            </div>
-            <div className="page-url">{page.url}</div>
+      <main className="main">
+        {phase.name === "start" && <StartView onStart={start} initial={lastPayload} />}
+        {phase.name === "running" && <RunningView target={phase.target} startedAt={phase.startedAt} />}
+        {phase.name === "result" && (
+          <ResultsView
+            report={phase.report}
+            onRestart={() => setPhase({ name: "start" })}
+            onReports={() => setPhase({ name: "reports" })}
+          />
+        )}
+        {phase.name === "reports" && (
+          <ReportsView
+            onOpen={(r) => setPhase({ name: "result", report: r })}
+            onStart={() => setPhase({ name: "start" })}
+          />
+        )}
+        {phase.name === "settings" && <SettingsView />}
+        {phase.name === "error" && (
+          <div className="error-view">
+            <h1>检查失败</h1>
+            <p className="error-msg">{phase.message}</p>
+            <button className="btn primary" onClick={() => setPhase({ name: "start" })}>
+              返回重试
+            </button>
           </div>
-
-          {page.issues.length > 0 && (
-            <div className="section">
-              <h3>需要关注（{page.issues.length}）</h3>
-              <div className="issues">
-                {page.issues.map((it, idx) => (
-                  <article key={idx} className={`issue issue-${it.level}`} data-testid={`issue-${it.level}`}>
-                    <div className="issue-head">
-                      <span className={`sev ${it.level}`}>{LEVEL_LABEL[it.level]}</span>
-                      <span className="issue-title">{it.title}</span>
-                    </div>
-                    {it.evidence.length > 0 && (
-                      <ul className="evidence">
-                        {it.evidence.map((ev, j) => (
-                          <li key={j}>{ev}</li>
-                        ))}
-                      </ul>
-                    )}
-                    <div className="fix">
-                      <span className="label">怎么改</span>
-                      {it.fix}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {page.passed.length > 0 && (
-            <div className="section">
-              <h3>已通过（{page.passed.length}）</h3>
-              <div className="chips">
-                {page.passed.map((c, idx) => (
-                  <span className="chip" key={idx}>✓ {c}</span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {page.mutedCount > 0 && (
-            <details className="muted-details">
-              <summary>已折叠的低优先提示（{page.mutedCount} 条）</summary>
-              <div className="chips">
-                {page.muted.map((m) => (
-                  <span className="chip muted" key={m.rule}>
-                    {m.rule} ×{m.count}
-                  </span>
-                ))}
-              </div>
-            </details>
-          )}
-
-          {report.crawlieRawPath && (
-            <p className="raw-path">
-              crawlie 原始 JSON：<code>{report.crawlieRawPath}</code>
-            </p>
-          )}
-        </section>
-      ))}
-    </main>
+        )}
+      </main>
+    </div>
   );
 }

@@ -3,7 +3,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
-import { diagnoseUrls, RULE_POLICY, type DiagnosisReport } from "@argus/core";
+import {
+  diagnoseCrawl,
+  diagnoseUrls,
+  diagnosisToCsv,
+  diagnosisToJson,
+  diagnosisToMarkdown,
+  reportMeta,
+  ReportStore,
+  RULE_POLICY,
+  type DiagnosisReport,
+} from "@argus/core";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -18,11 +28,27 @@ const MIME: Record<string, string> = {
 const here = fileURLToPath(new URL(".", import.meta.url));
 const defaultWebDist = path.resolve(here, "../../../web/dist");
 const defaultCrawlieOutDir = path.resolve(here, "../../../out/crawlie");
+const defaultReportsDir = path.resolve(here, "../../../out/reports");
 
-export function createApp(webDist = defaultWebDist): Hono {
+function slugOf(url: string): string {
+  try {
+    return new URL(url).pathname.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "page";
+  } catch {
+    return "page";
+  }
+}
+
+function clampInt(v: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof v === "number" ? v : typeof v === "string" ? parseInt(v, 10) : NaN;
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+export function createApp(webDist = defaultWebDist, reportsDir = defaultReportsDir): Hono {
   const app = new Hono();
+  const store = new ReportStore(reportsDir);
 
-  app.get("/api/health", (c) => c.json({ ok: true, name: "argus", version: "0.1.0" }));
+  app.get("/api/health", (c) => c.json({ ok: true, name: "argus", version: "0.2.0" }));
 
   app.get("/api/rules", (c) => c.json(RULE_POLICY));
 
@@ -33,29 +59,95 @@ export function createApp(webDist = defaultWebDist): Hono {
     } catch {
       return c.json({ error: "invalid JSON body" }, 400);
     }
-    const url = typeof body.url === "string" ? body.url.trim() : "";
-    if (!url) return c.json({ error: "url is required" }, 400);
+    const mode = body.mode === "crawl" ? "crawl" : "audit";
+    const collected: string[] = [];
+    if (typeof body.url === "string" && body.url.trim()) collected.push(body.url.trim());
+    if (Array.isArray(body.urls)) {
+      for (const u of body.urls) {
+        if (typeof u === "string" && u.trim()) collected.push(u.trim());
+      }
+    }
+    const urls = [...new Set(collected)];
+    if (urls.length === 0) return c.json({ error: "url is required" }, 400);
+
     try {
-      const safeSlug = (() => {
-        try {
-          return new URL(url).pathname.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "page";
-        } catch {
-          return "page";
-        }
-      })();
-      const crawlieRawPath = path.join(defaultCrawlieOutDir, `${safeSlug}-${Date.now()}.json`);
-      const report: DiagnosisReport = await diagnoseUrls([url], {
-        crawlieRawPath,
-        probeBots: Boolean(body.probeBots),
-      });
-      const page = report.pages[0];
+      const probeBots = Boolean(body.probeBots);
+      const prefix = mode === "crawl" ? "crawl-" : "";
+      const crawlieRawPath = path.join(defaultCrawlieOutDir, `${prefix}${slugOf(urls[0])}-${Date.now()}.json`);
+      let report: DiagnosisReport;
+      if (mode === "crawl") {
+        report = await diagnoseCrawl(urls[0], {
+          probeBots,
+          crawlieRawPath,
+          maxPages: clampInt(body.maxPages, 50, 1, 200),
+          maxDepth: clampInt(body.maxDepth, 4, 1, 10),
+          render: Boolean(body.render),
+          checkExternal: body.checkExternal === true,
+          useSitemap: false,
+        });
+      } else {
+        report = await diagnoseUrls(urls, { probeBots, crawlieRawPath });
+      }
+      const saved = store.save(report);
+      const meta = reportMeta(saved);
       console.error(
-        `[audit] ${url} -> ${page?.verdict ?? "-"} (issues=${page?.issues.length ?? 0}, folded=${page?.mutedCount ?? 0}, raw=${crawlieRawPath})`,
+        `[audit] mode=${mode} pages=${meta.pageCount} issues=${meta.issueCount} folded=${meta.mutedCount} id=${saved.id}`,
       );
-      return c.json(report);
+      return c.json(saved);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
     }
+  });
+
+  app.get("/api/reports", (c) => c.json({ reports: store.list() }));
+
+  app.get("/api/reports/diff", (c) => {
+    const from = c.req.query("from") ?? "";
+    const to = c.req.query("to") ?? "";
+    if (!from || !to) return c.json({ error: "from and to are required" }, 400);
+    const diff = store.diff(from, to);
+    if (!diff) return c.json({ error: "report not found" }, 404);
+    return c.json(diff);
+  });
+
+  app.get("/api/reports/:id/export", (c) => {
+    const report = store.load(c.req.param("id"));
+    if (!report) return c.json({ error: "report not found" }, 404);
+    const format = c.req.query("format") ?? "md";
+    let body: string;
+    let contentType: string;
+    let ext: string;
+    if (format === "json") {
+      body = diagnosisToJson(report);
+      contentType = "application/json; charset=utf-8";
+      ext = "json";
+    } else if (format === "csv") {
+      body = diagnosisToCsv(report);
+      contentType = "text/csv; charset=utf-8";
+      ext = "csv";
+    } else {
+      body = diagnosisToMarkdown(report);
+      contentType = "text/markdown; charset=utf-8";
+      ext = "md";
+    }
+    return new Response(body, {
+      headers: {
+        "Content-Type": contentType,
+        "Content-Disposition": `attachment; filename="argus-report-${report.id ?? "report"}.${ext}"`,
+      },
+    });
+  });
+
+  app.get("/api/reports/:id", (c) => {
+    const report = store.load(c.req.param("id"));
+    if (!report) return c.json({ error: "report not found" }, 404);
+    return c.json(report);
+  });
+
+  app.delete("/api/reports/:id", (c) => {
+    const ok = store.remove(c.req.param("id"));
+    if (!ok) return c.json({ error: "report not found" }, 404);
+    return c.json({ ok: true });
   });
 
   // 静态资源：web/dist

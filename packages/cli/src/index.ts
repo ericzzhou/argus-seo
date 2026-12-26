@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import {
+  diagnoseCrawl,
   diagnoseUrls,
   diagnosisToCsv,
   diagnosisToJson,
@@ -106,6 +107,39 @@ addCommonOptions(program.command("check <url>").description("诊断单个 URL"))
   async (url: string, opts: CommonOptions) => {
     try {
       const report = await diagnoseUrls([url], toDiagnoseOptions(opts));
+      emitReport(report, opts);
+      exitForReport(report, opts.failOn);
+    } catch (err) {
+      console.error(`检查失败: ${err instanceof Error ? err.message : String(err)}`);
+      process.exitCode = 2;
+    }
+  },
+);
+
+addCommonOptions(
+  program
+    .command("crawl <url>")
+    .description("整站爬取并诊断（crawlie crawl）")
+    .option("--max-pages <n>", "最大页面数", "50")
+    .option("--max-depth <n>", "最大点击深度", "4")
+    .option("--render", "用 headless Chrome 渲染后再检查（较慢）")
+    .option("--check-external", "检查外链（默认关闭，较慢）"),
+).action(
+  async (
+    url: string,
+    opts: CommonOptions & { maxPages?: string; maxDepth?: string; render?: boolean; checkExternal?: boolean },
+  ) => {
+    try {
+      const report = await diagnoseCrawl(url, {
+        crawlieBin: opts.crawlieBin,
+        probeBots: Boolean(opts.probeBots),
+        crawlieRawPath: crawlieRawPath(opts),
+        maxPages: parseInt(opts.maxPages ?? "50", 10),
+        maxDepth: parseInt(opts.maxDepth ?? "4", 10),
+        render: Boolean(opts.render),
+        checkExternal: Boolean(opts.checkExternal),
+        useSitemap: false,
+      });
       emitReport(report, opts);
       exitForReport(report, opts.failOn);
     } catch (err) {

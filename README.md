@@ -43,6 +43,9 @@ npm run cli -- check "URL" --format json
 npm run cli -- batch --file urls.txt --out-dir ./out
 npm run cli -- batch --sitemap "https://www.yami.com/Sitemap/US/en/yamibuy_sitemap_cms_1.xml.gz" --max-urls 20
 
+# 整站爬取（crawlie crawl）
+npm run cli -- crawl "https://www.yami.com/us/en/collections/k-beauty" --max-pages 50 --max-depth 4 --out-dir ./out
+
 # 查看诊断层规则策略（哪些折叠、哪些有中文说明）
 npm run cli -- rules --format pretty
 
@@ -73,16 +76,33 @@ crawlie 的 157 条规则可以用 `crawlie explain` 查看。
 
 ## Web 界面
 
+界面参考 crawlie 桌面 App 的结构，全中文：
+
+- 左侧栏：新建检查 / 历史报告 / 设置（可收起）
+- 新建检查：单页 / URL 列表 / 整站爬取三种模式；高级选项（AI 爬虫探测；整站模式下有最大页面数、最大深度、渲染 JS、检查外链）
+- 结果页：概览 / 问题 / 页面 三个 Tab
+  - 概览：结论统计、需要关注的问题（按根因合并）、逐页结论
+  - 问题：按级别筛选 + 搜索，按问题聚合，展示证据和修法
+  - 页面：页面表 + 单页详情（Title / Meta / H1 / canonical / robots / 字数 / 结构化数据 / 问题 / 已通过 / 折叠提示）
+  - 支持导出 MD / CSV / JSON
+- 历史报告：每次诊断自动保存到 `out/reports/`，可回看、删除、选两份对比（已修复 / 新增 / 未变）
+- 设置：深色模式、默认检查选项（保存在浏览器 localStorage）
+
 ```bash
 npm run build:web
 npm run serve -- --port 4317
 ```
 
-打开 `http://127.0.0.1:4317`。服务只绑定 localhost，API：
+打开 `http://127.0.0.1:4317`（或 `npm run dev:web` 起 Vite 开发服务器，`/api` 代理到 4317）。服务只绑定 localhost，API：
 
 - `GET /api/health`
 - `GET /api/rules`
-- `POST /api/audits` `{ "url": "..." }`
+- `POST /api/audits` `{ "urls": ["..."], "mode": "audit" | "crawl", "probeBots"?, "maxPages"?, "maxDepth"?, "render"?, "checkExternal"? }` → 诊断报告（自动保存，带 `id`）
+- `GET /api/reports` → 历史报告列表
+- `GET /api/reports/:id` → 某份报告
+- `GET /api/reports/:id/export?format=md|csv|json` → 下载报告
+- `GET /api/reports/diff?from=<id>&to=<id>` → 两份报告对比
+- `DELETE /api/reports/:id` → 删除报告
 
 前端只调用 API，不包含规则逻辑。
 
