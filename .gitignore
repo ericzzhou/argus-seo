@@ -1,4 +1,38 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
+.vite/
+*.tsbuildinfo
+
+# Local runtime output
+out/
+reports/
+screenshots/
+tmp/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
 *.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Test and coverage
+coverage/
+
+# Editor and OS
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Misc local caches
+.cache/
+*.local
+*.pid
