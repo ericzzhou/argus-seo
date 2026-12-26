@@ -149,6 +149,13 @@ GH_TOKEN=... npm run desktop:publish
 - macOS：`~/Library/Application Support/argus-seo/{reports,crawlie}`
 - Windows：`%APPDATA%/argus-seo/{reports,crawlie}`
 
+### 图标与 GitHub Actions 自动打包
+
+- 应用图标在 `desktop/resources/`：`icon.svg`（源文件）、`icon.png`（1024）、`icon.icns`、`icon.ico`；修改 `icon.svg` 后用 `node_modules/.bin/electron desktop/scripts/render-icon.cjs --no-sandbox --disable-gpu` 重新生成 PNG，再用 `sips` + `iconutil` 生成 icns
+- `.github/workflows/desktop-release.yml`：推送 `v*` tag（或手动触发 workflow_dispatch，手动触发只构建不发布）时，GitHub Actions 在 macOS / Windows / Linux 上自动打包，并创建 GitHub Release 上传全部产物（`latest*.yml` 一并上传，供自动更新使用）
+- 发版流程：改根 `package.json` 的 `version` → 提交并推 tag `v<version>`（如 `git tag v0.2.1 && git push origin v0.2.1`）→ Actions 自动构建并发布 Release
+- 在 Actions 里配置 `CSC_LINK` / `CSC_KEY_PASSWORD` secrets 后 macOS 会自动签名
+
 ### 自动更新
 
 - 应用启动约 3 秒后、之后每 6 小时检查一次 GitHub Releases（`ericzzhou/argus-seo`），也可在「设置 → 检查更新」手动触发
