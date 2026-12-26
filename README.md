@@ -20,35 +20,38 @@ web/                   React + Vite 轻量人类界面
 ## 安装
 
 ```bash
-cd /Users/ericzhou/workspace/zhouzk/argus-seo
 npm install
 ```
+
+可选外部工具：
+- `crawlie`：默认通过 `npx -y crawlie` 调用；可传 `--crawlie-bin` 指向本地二进制，或用 `--no-crawlie` 跳过
+- `ego-browser` / ego lite：仅 `--browser` 浏览器复核时使用
 
 ## CLI
 
 ```bash
 # 单页（默认使用 crawlie + 自动加载匹配域名的插件）
-npx tsx packages/cli/src/index.ts check "https://www.yami.com/us/en/story/where-to-buy-korean-skincare"
+npm run cli -- check "https://www.yami.com/us/en/story/where-to-buy-korean-skincare"
 
 # 不跑 crawlie，只跑内置规则（快）
-npx tsx packages/cli/src/index.ts check "URL" --no-crawlie --format pretty
+npm run cli -- check "URL" --no-crawlie --format pretty
 
 # 加浏览器复核与截图
-npx tsx packages/cli/src/index.ts check "URL" --browser --format json
+npm run cli -- check "URL" --browser --format json
 
 # 输出报告到目录
-npx tsx packages/cli/src/index.ts check "URL" --out-dir ./out
+npm run cli -- check "URL" --out-dir ./out
 
 # 批量 / sitemap
-npx tsx packages/cli/src/index.ts batch --file urls.txt --out-dir ./out
-npx tsx packages/cli/src/index.ts batch --sitemap "https://www.yami.com/Sitemap/US/en/yamibuy_sitemap_cms_1.xml.gz" --max-urls 20
+npm run cli -- batch --file urls.txt --out-dir ./out
+npm run cli -- batch --sitemap "https://www.yami.com/Sitemap/US/en/yamibuy_sitemap_cms_1.xml.gz" --max-urls 20
 
 # 规则清单（通用 + 插件）
-npx tsx packages/cli/src/index.ts rules --format pretty
+npm run cli -- rules --format pretty
 
 # 本地 Web 服务
 npm run build:web
-npx tsx packages/cli/src/index.ts serve --port 4317
+npm run serve -- --port 4317
 ```
 
 CLI 支持 `--fail-on error|warn` 用于 CI。
@@ -82,13 +85,13 @@ export interface AuditPlugin {
 - `Y40` 商品标题全角括号
 - `Y43` RSC 载荷
 
-未来接入其他站点，只需新增 `plugins/<site>`，不改 core。
+未来接入其他站点，新增 `plugins/<site>` 并在 `packages/cli/src/index.ts` 与 `packages/cli/src/server.ts` 注册插件即可，不改 core。
 
 ## Web 界面
 
 ```bash
 npm run build:web
-npx tsx packages/cli/src/index.ts serve --port 4317
+npm run serve -- --port 4317
 ```
 
 打开 `http://127.0.0.1:4317`。服务只绑定 localhost，API：
@@ -102,6 +105,11 @@ npx tsx packages/cli/src/index.ts serve --port 4317
 ## 验证
 
 ```bash
-npx tsc -p tsconfig.base.json --noEmit
+npm run typecheck
 npm run build:web
 ```
+
+## 开发文档
+
+- `CLAUDE.md`：Claude Code 仓库工作指南
+- `AGENTS.md`：其他兼容 AGENTS.md 的 Agent 使用的同内容版本（修改时两边同步）
