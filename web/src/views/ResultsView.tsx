@@ -91,7 +91,7 @@ export function ResultsView({
     <div>
       <div className="result-bar">
         <div className="result-heading">
-          <h1 className="result-title">{title}</h1>
+          <h1 className="result-title" title={pages.length === 1 ? pages[0].url : title}>{title}</h1>
           <p className="result-sub">
             诊断时间：{fmtTime(report.generatedAt)}
             {report.id ? ` · 报告 ${report.id}` : ""}
@@ -164,7 +164,7 @@ export function ResultsView({
             {pages.map((p) => (
               <button key={p.url} className="page-card" onClick={() => openPage(p.url)}>
                 <span className={`badge ${p.verdictLevel}`}>{p.verdict}</span>
-                <span className="page-card-url mono">{shortUrl(p.url)}</span>
+                <span className="page-card-url mono" title={p.url}>{shortUrl(p.url)}</span>
                 <span className="page-card-meta">
                   {p.issues.length} 个问题 · 折叠 {p.mutedCount}
                 </span>
@@ -227,7 +227,7 @@ export function ResultsView({
                   <td>
                     <span className={`badge ${p.verdictLevel}`}>{VERDICT_SHORT[p.verdictLevel]}</span>
                   </td>
-                  <td className="mono url-cell">{shortUrl(p.url)}</td>
+                  <td className="mono url-cell" title={p.url}>{shortUrl(p.url)}</td>
                   <td>{p.status}</td>
                   <td className="title-cell">{p.title || "（空）"}</td>
                   <td>{p.issues.length}</td>
@@ -287,7 +287,7 @@ function IssueGroupCard({ group, onOpenPage }: { group: AggIssue; onOpenPage: (u
       <ul className="issue-pages">
         {group.pages.slice(0, 6).map((pg, i) => (
           <li key={i}>
-            <button className="link-btn mono" onClick={() => onOpenPage(pg.url)}>
+            <button className="link-btn mono" title={pg.url} onClick={() => onOpenPage(pg.url)}>
               {shortUrl(pg.url)}
             </button>
             {pg.evidence.length > 0 && <span className="issue-evidence">{pg.evidence.join("；")}</span>}
@@ -312,7 +312,7 @@ function PageDetail({ page }: { page: DiagnosisPage }) {
   return (
     <div className="page-detail">
       <div className="detail-head">
-        <h2 className="section-title mono">{shortUrl(page.url)}</h2>
+        <h2 className="section-title mono" title={page.url}>{shortUrl(page.url)}</h2>
         <span className={`badge ${page.verdictLevel}`}>{page.verdict}</span>
       </div>
       <div className="facts">

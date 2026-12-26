@@ -140,7 +140,7 @@ export function ReportsView({
                   </span>
                 )}
                 <div className="report-main">
-                  <span className="report-url mono">{first}</span>
+                  <span className="report-url mono" title={r.urls[0]}>{first}</span>
                   <span className="report-sub">
                     {fmtTime(r.savedAt)}
                     {r.urls.length > 1 ? ` · ${r.urls.length} 个 URL` : ""} · {r.pageCount} 个页面 · {r.issueCount} 个问题
