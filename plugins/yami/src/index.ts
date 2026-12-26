@@ -1,18 +1,18 @@
 import type { AuditPlugin, RuleContext, RuleMeta } from "@argus/core";
 
 export const yamiRuleMeta: Record<string, RuleMeta> = {
-  Y01: { title: "Story H1 占位", severity: "ERROR", owner: "前端", suggestion: "移除隐藏的写死 H1，由正文提供唯一 H1。" },
-  Y02: { title: "Story 自定义组件 SSR", severity: "ERROR", owner: "前端", suggestion: "自定义组件正文需要服务端渲染。" },
-  Y04: { title: "商品卡片节点", severity: "ERROR", owner: "前端", suggestion: "列表页原始 HTML 需有 data-qa-itemcard 商品卡片及名称/价格节点。" },
-  Y05: { title: "页面正文 SSR", severity: "ERROR", owner: "前端", suggestion: "禁用 JS 的原始 HTML 应能看到正文与商品卡片。" },
-  Y10: { title: "分类/品牌分页 canonical", severity: "ERROR", owner: "前端/后端", suggestion: "第 2 页起 canonical 自引用且只保留 page。" },
-  Y11: { title: "筛选组合页 noindex", severity: "WARN", owner: "前端/后端", suggestion: "多维筛选组合页使用 noindex, follow。" },
-  Y20: { title: "集合页伪商品", severity: "ERROR", owner: "后端 ec-seo", suggestion: "删除 name='Collection Products' 的伪 Product 与对应 Review。" },
-  Y21: { title: "ItemList 图片绝对地址", severity: "ERROR", owner: "后端 ec-seo", suggestion: "ItemList 的 image 使用 https:// 绝对地址。" },
-  Y22: { title: "ItemList URL 去掉 track", severity: "ERROR", owner: "后端 ec-seo", suggestion: "ItemList 的 url 只保留规范商品路径。" },
-  Y23: { title: "免邮字段位置", severity: "WARN", owner: "后端 ec-seo", suggestion: "freeShippingThreshold 放到 shippingRateSettings。" },
-  Y40: { title: "商品标题特殊字符", severity: "WARN", owner: "内容/商品数据", suggestion: "清理中文全角括号和未经授权促销语。" },
-  Y43: { title: "RSC 载荷", severity: "INFO", owner: "前端", suggestion: "精简服务端传给客户端的冗余字段。" },
+  Y01: { title: "Story H1 占位", severity: "ERROR", suggestion: "移除隐藏的写死 H1，由正文提供唯一 H1。" },
+  Y02: { title: "Story 自定义组件 SSR", severity: "ERROR", suggestion: "自定义组件正文需要服务端渲染。" },
+  Y04: { title: "商品卡片节点", severity: "ERROR", suggestion: "列表页原始 HTML 需有 data-qa-itemcard 商品卡片及名称/价格节点。" },
+  Y05: { title: "页面正文 SSR", severity: "ERROR", suggestion: "禁用 JS 的原始 HTML 应能看到正文与商品卡片。" },
+  Y10: { title: "分类/品牌分页 canonical", severity: "ERROR", suggestion: "第 2 页起 canonical 自引用且只保留 page。" },
+  Y11: { title: "筛选组合页 noindex", severity: "WARN", suggestion: "多维筛选组合页使用 noindex, follow。" },
+  Y20: { title: "集合页伪商品", severity: "ERROR", suggestion: "删除 name='Collection Products' 的伪 Product 与对应 Review。" },
+  Y21: { title: "ItemList 图片绝对地址", severity: "ERROR", suggestion: "ItemList 的 image 使用 https:// 绝对地址。" },
+  Y22: { title: "ItemList URL 去掉 track", severity: "ERROR", suggestion: "ItemList 的 url 只保留规范商品路径。" },
+  Y23: { title: "免邮字段位置", severity: "WARN", suggestion: "freeShippingThreshold 放到 shippingRateSettings。" },
+  Y40: { title: "商品标题特殊字符", severity: "WARN", suggestion: "清理中文全角括号和未经授权促销语。" },
+  Y43: { title: "RSC 载荷", severity: "INFO", suggestion: "精简服务端传给客户端的冗余字段。" },
 };
 
 function typesOf(node: Record<string, any>): string[] {

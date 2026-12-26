@@ -157,12 +157,11 @@ function makeFinding(
   suggestionOverride?: string,
   metaMap: Record<string, RuleMeta> = RULE_META,
 ): Finding {
-  const meta = metaMap[ruleId] ?? { title: ruleId, severity: "INFO" as Severity, owner: "待人工判断", suggestion: "请人工复核" };
+  const meta = metaMap[ruleId] ?? { title: ruleId, severity: "INFO" as Severity, suggestion: "请人工复核" };
   return {
     rule_id: ruleId,
     title: meta.title,
     severity: meta.severity,
-    owner: meta.owner,
     passed,
     evidence,
     suggestion: suggestionOverride ?? meta.suggestion,

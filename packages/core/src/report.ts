@@ -6,11 +6,11 @@ function esc(v: unknown): string {
 }
 
 export function toCsv(results: AuditResult[]): string {
-  const header = ["url", "page_type", "rule_id", "severity", "owner", "passed", "evidence", "suggestion"];
+  const header = ["url", "page_type", "rule_id", "severity", "passed", "evidence", "suggestion"];
   const rows = results.flatMap((r) =>
     r.findings.map((f) =>
       [
-        r.summary.url, r.summary.pageType, f.rule_id, f.severity, f.owner,
+        r.summary.url, r.summary.pageType, f.rule_id, f.severity,
         String(f.passed), f.evidence, f.suggestion,
       ]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
@@ -57,7 +57,6 @@ export function toMarkdown(results: AuditResult[]): string {
       const meta = RULE_META[ruleId];
       const first = group[0];
       lines.push(`### ${ruleId} ${first.title ?? meta?.title ?? ruleId}（${group.length} 条）`, "");
-      lines.push(`- 归属：${first.owner ?? meta?.owner ?? "待人工判断"}`);
       lines.push(`- 建议：${first.suggestion ?? meta?.suggestion ?? "请人工复核"}`);
       lines.push("");
       for (const f of group.slice(0, 40)) lines.push(`- \`${f.url}\` (${f.pageType})：${f.evidence.slice(0, 300)}`);

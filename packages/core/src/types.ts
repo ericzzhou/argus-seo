@@ -4,7 +4,6 @@ export interface Finding {
   rule_id: string;
   title: string;
   severity: Severity;
-  owner: string;
   passed: boolean;
   evidence: string;
   suggestion: string;
@@ -13,7 +12,6 @@ export interface Finding {
 export interface RuleMeta {
   title: string;
   severity: Severity;
-  owner: string;
   suggestion: string;
 }
 

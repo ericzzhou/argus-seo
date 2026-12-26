@@ -161,7 +161,7 @@ program
   .action((opts: { format?: string }) => {
     if (opts.format === "pretty") {
       for (const [id, meta] of Object.entries(ALL_RULES)) {
-        console.log(`${id}\t${meta.severity}\t${meta.owner}\t${meta.title}`);
+        console.log(`${id}\t${meta.severity}\t${meta.title}`);
       }
     } else {
       console.log(JSON.stringify(ALL_RULES, null, 2));

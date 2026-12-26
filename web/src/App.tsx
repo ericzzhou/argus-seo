@@ -4,7 +4,6 @@ interface Finding {
   rule_id: string;
   title: string;
   severity: "ERROR" | "WARN" | "INFO";
-  owner: string;
   passed: boolean;
   evidence: string;
   suggestion: string;
@@ -201,7 +200,6 @@ export default function App() {
                       <span className={`sev sev-${f.severity.toLowerCase()}`}>{f.severity}</span>
                       <span className="rule-id">{f.rule_id}</span>
                       <span className="rule-title">{f.title}</span>
-                      <span className="owner">{f.owner}</span>
                     </summary>
                     <div className="finding-body">
                       <div><span className="label">证据</span>{f.evidence}</div>
