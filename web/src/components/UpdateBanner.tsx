@@ -58,7 +58,7 @@ export function UpdateBanner() {
             新版本 v{status.version} 已下载完成
           </Text>
           <Button size="xs" color="green" onClick={() => window.argusUpdater?.install()}>
-            立即重启更新
+            {status.mode === "open-dmg" ? "打开安装包" : "立即重启更新"}
           </Button>
         </Group>
       </Alert>

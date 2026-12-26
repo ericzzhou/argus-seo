@@ -166,7 +166,7 @@ export function SettingsView() {
             </Text>
             {updaterStatus?.state === "downloaded" && (
               <Button size="xs" color="green" mt="sm" onClick={() => updater.install()}>
-                立即重启更新
+                {updaterStatus.mode === "open-dmg" ? "打开安装包" : "立即重启更新"}
               </Button>
             )}
           </Paper>

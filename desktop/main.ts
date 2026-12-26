@@ -1,5 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createWriteStream, existsSync } from "node:fs";
+import https from "node:https";
 import net from "node:net";
 import path from "node:path";
 import { autoUpdater } from "electron-updater";
@@ -164,6 +166,133 @@ async function createWindow() {
   });
 }
 
+const UPDATE_REPO = "ericzzhou/argus-seo";
+let manualMode = false;
+let manualInstallPath: string | null = null;
+
+function isNewerVersion(latest: string, current: string): boolean {
+  const a = latest.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const b = current.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x > y) return true;
+    if (x < y) return false;
+  }
+  return false;
+}
+
+/** 检查应用是否带 Developer ID 签名；没有时 macOS 的 Squirrel 自动更新不可用。 */
+function hasDeveloperIdSignature(): boolean {
+  if (process.platform !== "darwin" || !app.isPackaged) return false;
+  try {
+    const bundle = path.resolve(app.getPath("exe"), "..", "..", "..");
+    const res = spawnSync("codesign", ["-dv", "--verbose=2", bundle], { encoding: "utf8" });
+    const out = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
+    return /Authority=Developer ID Application/.test(out);
+  } catch {
+    return false;
+  }
+}
+
+function downloadFile(
+  url: string,
+  dest: string,
+  onProgress: (pct: number) => void,
+  redirects = 5,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    https
+      .get(url, { headers: { "User-Agent": "Argus-Updater" } }, (res) => {
+        const code = res.statusCode ?? 0;
+        if (code >= 300 && code < 400 && res.headers.location && redirects > 0) {
+          res.resume();
+          downloadFile(new URL(res.headers.location, url).toString(), dest, onProgress, redirects - 1).then(
+            resolve,
+            reject,
+          );
+          return;
+        }
+        if (code !== 200) {
+          res.resume();
+          reject(new Error(`下载失败 HTTP ${code}`));
+          return;
+        }
+        const total = Number(res.headers["content-length"] || 0);
+        let received = 0;
+        const file = createWriteStream(dest);
+        res.on("data", (chunk: Buffer) => {
+          received += chunk.length;
+          if (total > 0) onProgress(Math.min(100, Math.round((received / total) * 100)));
+        });
+        res.pipe(file);
+        file.on("finish", () => file.close((err) => (err ? reject(err) : resolve())));
+        file.on("error", (err) => reject(err));
+        res.on("error", (err) => reject(err));
+      })
+      .on("error", reject);
+  });
+}
+
+/** 未签名 macOS 的兜底更新：查 GitHub 最新 Release → 下载 dmg → 提示打开安装包手动替换。 */
+async function checkManualUpdate(): Promise<void> {
+  sendStatus({ state: "checking" });
+  try {
+    const res = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "Argus-Updater" },
+    });
+    if (res.status === 404) {
+      sendStatus({ state: "not-available" });
+      return;
+    }
+    if (!res.ok) throw new Error(`GitHub API HTTP ${res.status}`);
+    const release = (await res.json()) as {
+      tag_name?: string;
+      assets?: Array<{ name: string; browser_download_url: string }>;
+    };
+    const latest = (release.tag_name ?? "").replace(/^v/, "");
+    const current = app.getVersion();
+    if (!latest || !isNewerVersion(latest, current)) {
+      sendStatus({ state: "not-available" });
+      return;
+    }
+    const assets = release.assets ?? [];
+    const arch = process.arch === "arm64" ? "arm64" : "x64";
+    const dmg =
+      assets.find((a) => /\.dmg$/i.test(a.name) && a.name.includes(`-${arch}`)) ??
+      assets.find((a) => /\.dmg$/i.test(a.name));
+    if (!dmg) throw new Error("Release 里没有找到 dmg 安装包");
+
+    sendStatus({ state: "available", version: latest });
+    const dest = path.join(app.getPath("downloads"), dmg.name);
+    await downloadFile(dmg.browser_download_url, dest, (percent) =>
+      sendStatus({ state: "downloading", percent, version: latest }),
+    );
+    manualInstallPath = dest;
+    sendStatus({ state: "downloaded", version: latest, mode: "open-dmg" });
+    if (mainWindow) {
+      void dialog
+        .showMessageBox(mainWindow, {
+          type: "info",
+          buttons: ["打开安装包", "稍后"],
+          defaultId: 0,
+          cancelId: 1,
+          title: "Argus 更新",
+          message: `新版本 v${latest} 已下载完成`,
+          detail: "打开安装包后，将 Argus 拖入「应用程序」覆盖旧版本即可。",
+        })
+        .then(({ response }) => {
+          if (response === 0) void shell.openPath(dest);
+        })
+        .catch(() => {});
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/404/.test(message)) sendStatus({ state: "not-available" });
+    else sendStatus({ state: "error", message });
+  }
+}
+
 function setupUpdater() {
   ipcMain.handle("updater:status", () => lastUpdateStatus);
   ipcMain.handle("app:version", () => app.getVersion());
@@ -171,6 +300,22 @@ function setupUpdater() {
   if (!app.isPackaged) {
     ipcMain.on("updater:check", () => sendStatus({ state: "dev", message: "开发模式不检查更新" }));
     ipcMain.on("updater:install", () => {});
+    return;
+  }
+
+  // 没有 Developer ID 签名的 macOS 应用无法使用 Squirrel 自动更新，改用 GitHub Release + dmg 手动安装
+  manualMode = process.platform === "darwin" && !hasDeveloperIdSignature();
+  console.log(`[updater] mode=${manualMode ? "github-manual" : "electron-updater"}`);
+
+  if (manualMode) {
+    ipcMain.on("updater:check", () => {
+      void checkManualUpdate();
+    });
+    ipcMain.on("updater:install", () => {
+      if (manualInstallPath && existsSync(manualInstallPath)) void shell.openPath(manualInstallPath);
+    });
+    setTimeout(() => void checkManualUpdate(), 3000);
+    setInterval(() => void checkManualUpdate(), 6 * 60 * 60 * 1000);
     return;
   }
 

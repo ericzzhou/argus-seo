@@ -187,7 +187,10 @@ npm run desktop:dist
 - 发现新版本会自动后台下载：页面顶部横幅显示下载进度；下载完成后弹窗 + 顶部横幅提示「立即重启更新」
 - 更新机制基于 `electron-updater` + GitHub Releases，依赖 electron-builder 生成的 `latest-mac.yml`（macOS）和 `Argus-<version>-<arch>.zip`
 - 发新版本步骤：改根 `package.json` 的 `version` → 重新打包 → 在 GitHub 创建 Release，把 `Argus-<version>-<arch>.zip`、`.dmg`、`latest-mac.yml` 作为 Release assets 上传（或直接用 `npm run desktop:publish` 自动上传）
-- **macOS 注意**：自动更新（Squirrel）要求应用已用 Developer ID 签名；未签名构建只能手动下载安装包，且首次打开需右键 → 打开。配置签名证书（`CSC_LINK` / `CSC_KEY_PASSWORD` 或钥匙串里的 Developer ID）后 electron-builder 会自动签名
+- **macOS 注意**：
+  - 有 Developer ID 签名时使用 `electron-updater`（Squirrel）自动下载并重启更新
+  - 未签名（没有 Apple Developer Program 账号）时，macOS 自动切到兜底更新：查 GitHub 最新 Release → 下载 dmg 到「下载」目录 → 弹窗/横幅提示「打开安装包」，用户把 Argus 拖进「应用程序」覆盖即可；首次打开未签名应用需右键 → 打开
+- **仓库必须 Public**：客户端检查更新走 GitHub Releases API / 下载 Release 资产，私有仓库未授权会返回 404，所有平台的自动更新都会不可用
 - Windows/Linux 的 electron-builder 配置已写好（`win` / `linux` target），需在对应平台打包
 
 ## 验证

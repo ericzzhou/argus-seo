@@ -3,7 +3,7 @@ export type UpdaterStatus =
   | { state: "checking" }
   | { state: "available"; version: string }
   | { state: "downloading"; percent: number; version?: string }
-  | { state: "downloaded"; version: string }
+  | { state: "downloaded"; version: string; mode?: "open-dmg" | string }
   | { state: "not-available" }
   | { state: "error"; message?: string }
   | { state: "dev"; message?: string };
