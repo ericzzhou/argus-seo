@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:web": "node scripts/dev.mjs",
-    "dev:api": "tsx packages/cli/src/index.ts serve",
+    "dev:api": "tsx watch packages/cli/src/index.ts serve",
     "build": "npm run build --workspaces --if-present",
     "build:web": "npm --workspace web run build",
     "cli": "tsx packages/cli/src/index.ts",

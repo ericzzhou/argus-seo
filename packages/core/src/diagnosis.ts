@@ -2,6 +2,7 @@
 // crawlie 负责采集与通用规则；这里负责过滤噪音、翻译、按根因合并。
 
 import { runCrawlie, runCrawlieCrawl } from "./crawlie.js";
+import { checkPageJsonLd, type JsonLdCheckResult } from "./jsonld.js";
 import type {
   CrawlieIssue,
   CrawliePage,
@@ -209,6 +210,8 @@ function num(v: unknown, fallback = 0): number {
   return typeof v === "number" && Number.isFinite(v) ? v : fallback;
 }
 
+const LEVEL_ORDER: Record<IssueLevel, number> = { error: 0, warn: 1, advice: 2 };
+
 function selfCanonical(page: CrawliePage): boolean {
   if (!page.canonical || !page.url) return false;
   try {
@@ -224,6 +227,7 @@ function diagnosePage(
   page: CrawliePage,
   allIssues: CrawlieIssue[],
   targetStatus: Map<string, number>,
+  jsonLd?: JsonLdCheckResult,
 ): DiagnosisPage {
   const url = page.url ?? "";
   const pageUrls = new Set([page.url, page.finalUrl].filter((v): v is string => Boolean(v)));
@@ -336,6 +340,10 @@ function diagnosePage(
     out.push({ level, title: zh.title, evidence, fix: zh.fix });
   }
 
+  // JSON-LD 字段级检查（诊断层自己抓原始 HTML 补充）
+  if (jsonLd && jsonLd.issues.length > 0) out.push(...jsonLd.issues);
+  out.sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level]);
+
   const passed: string[] = [];
   if (page.status === 200) {
     const hops = page.redirectChain?.length ?? 0;
@@ -352,6 +360,9 @@ function diagnosePage(
   if ((page.invalidJsonld ?? 0) === 0) passed.push("JSON-LD 可解析");
   if (Array.isArray(page.schemaTypes) && page.schemaTypes.length > 0) {
     passed.push(`结构化数据（${page.schemaTypes.length} 种类型）`);
+  }
+  if (jsonLd?.checked && jsonLd.issues.length === 0) {
+    passed.push("JSON-LD 字段规范（绝对 https 图片、干净 URL、含 @context）");
   }
 
   const errors = out.filter((i) => i.level === "error").length;
@@ -415,15 +426,24 @@ export async function buildDiagnosis(
     ),
   ];
   const targetStatus = new Map<string, number>();
-  await Promise.all(
-    brokenTargets.map(async (target) => {
+  const jsonLdResults = new Map<string, JsonLdCheckResult>();
+  await Promise.all([
+    ...brokenTargets.map(async (target) => {
       targetStatus.set(target, await verifyUrl(target));
     }),
-  );
+    ...pages.map(async (p) => {
+      const url = p.url ?? "";
+      if (!url || p.status !== 200) return;
+      const hasSchema =
+        (Array.isArray(p.schemaTypes) && p.schemaTypes.length > 0) || num(p.invalidJsonld) > 0;
+      if (!hasSchema) return;
+      jsonLdResults.set(url, await checkPageJsonLd(url));
+    }),
+  ]);
 
   return {
     generatedAt: new Date().toISOString(),
-    pages: pages.map((p) => diagnosePage(p, allIssues, targetStatus)),
+    pages: pages.map((p) => diagnosePage(p, allIssues, targetStatus, jsonLdResults.get(p.url ?? ""))),
     crawlieRawPath: options.crawlieRawPath,
     crawlieSummary: raw.summary,
     crawlieAgent: raw.agent,

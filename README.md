@@ -41,7 +41,7 @@ npm run build:web
 npm run serve -- --port 4317
 ```
 
-`npm run dev` 会同时起两个进程并统一输出日志：API 在 `127.0.0.1:4317`，Vite 在 `5173`（`/api` 代理到 4317）；如果 4317 已有服务在跑会自动跳过后端。`npm run dev:web` 是 `npm run dev` 的别名。
+`npm run dev` 会同时起两个进程并统一输出日志：API 在 `127.0.0.1:4317`（`tsx watch`，改后端代码自动重启），Vite 在 `5173`（`/api` 代理到 4317）；如果 4317 已有服务在跑会自动跳过后端。`npm run dev:web` 是 `npm run dev` 的别名。
 
 ## CLI
 
@@ -79,11 +79,12 @@ CLI 支持 `--fail-on error|warn` 用于 CI。
 - **外链复核**：`broken-link` 二次请求，只把确认 404/410/5xx 的报出来；抓取失败按网络/反爬忽略
 - **软 404 合并**：`noindex` + canonical 指向别处 + 无 H1 / Title 极短 → 一条「疑似软 404」
 - **结构化数据推荐字段**按类型合并为一条，不平铺 100+ 条
+- **JSON-LD 字段级检查**：对含 JSON-LD 的页面额外抓一次原始 HTML，检查「图片/logo 不是绝对 https 地址」「URL 带 `track` / `utm_*` / `sort` 等参数」「独立 block 缺 `@context`」三类问题
 - 规则中文说明在 `RULE_ZH`，未收录的规则回退到 crawlie 英文标题
 
 ## 当前不覆盖（后续按需补）
 
-- JSON-LD 字段级校验（`@context`、track 参数、offers url 等）
+- JSON-LD 其余字段级校验（如 offers 内部字段）
 - 第 2 页分页检查
 - 商品卡片 SSR（`data-qa-itemcard`）
 - 移动 / PC UA 分流

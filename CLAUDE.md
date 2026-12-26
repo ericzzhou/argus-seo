@@ -45,6 +45,7 @@ Prerequisites: Node.js 20+, and `crawlie` (invoked with `npx -y crawlie audit`; 
    - `schema-missing-recommended` is aggregated by type/detail into one advice issue.
    - Remaining rules are grouped per rule and mapped to Chinese via `RULE_ZH` (fallback: crawlie English title).
    - `passed` and `verdict` / `verdictLevel` (`error` | `warn` | `advice` | `pass`) are computed from crawlie page fields.
+   - JSON-LD field checks (`jsonld.ts`, `checkPageJsonLd`) — for pages with `schemaTypes` or `invalidJsonld > 0`, fetches the raw HTML once and checks: each standalone JSON-LD block has `@context`; URLs (`url` / `@id` / `item`) carry no tracking/sort params (`track`, `utm_*`, `sort`, `sort_by`…); `image` / `logo` values are absolute https URLs. Issues are error-level and merge into the page's issue list; a clean pass adds a `passed` chip. `buildDiagnosis` runs this in parallel with broken-link verification.
 3. Output helpers: `diagnosisToMarkdown`, `diagnosisToJson`, `diagnosisToCsv`, `diagnosisToPretty`.
 
 **Variant URLs are NOT auto-generated**: to check a `?utm_source=...` / `?track=...` / `?sort_by=3` URL, the user pastes that URL (or passes several URLs / a URL list) — crawlie already accepts multiple URLs.
@@ -54,7 +55,7 @@ Prerequisites: Node.js 20+, and `crawlie` (invoked with `npx -y crawlie audit`; 
 - Default is generic rules only; no site plugins currently exist.
 - When the user asks to add a check, ask first whether it is a generic rule or site-specific, and ask what kind of site/page if unclear; add checks incrementally.
 - Prefer mapping/aggregating crawlie rules in `diagnosis.ts` (no crawlie fork). Do not add new custom crawling unless the user explicitly asks for a check crawlie cannot express.
-- Known gaps (not covered yet): JSON-LD field-level checks, page-2 pagination checks, `data-qa-itemcard` SSR, mobile/PC UA redirects.
+- Known gaps (not covered yet): other JSON-LD field-level checks (e.g. offers internals), page-2 pagination checks, `data-qa-itemcard` SSR, mobile/PC UA redirects.
 
 ## Web server
 

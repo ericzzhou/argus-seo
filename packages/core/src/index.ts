@@ -1,4 +1,5 @@
 export { runCrawlie, runCrawlieCrawl } from "./crawlie.js";
+export { checkPageJsonLd, extractJsonLdBlocks } from "./jsonld.js";
 export {
   buildDiagnosis,
   diagnoseUrls,

@@ -83,6 +83,6 @@ const apiAlreadyRunning = await portOpen(API_PORT);
 if (apiAlreadyRunning) {
   console.log(`[dev] 检测到 127.0.0.1:${API_PORT} 已有 API 服务，跳过启动后端`);
 } else {
-  launch("api", tsx, ["packages/cli/src/index.ts", "serve", "--port", String(API_PORT)], root);
+  launch("api", tsx, ["watch", "packages/cli/src/index.ts", "serve", "--port", String(API_PORT)], root);
 }
 launch("web", vite, [], path.join(root, "web"));
