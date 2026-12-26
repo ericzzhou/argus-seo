@@ -217,7 +217,10 @@ function selfCanonical(page: CrawliePage): boolean {
   try {
     const c = new URL(page.canonical);
     const u = new URL(page.url);
-    return c.origin === u.origin && c.pathname.replace(/\/$/, "") === u.pathname.replace(/\/$/, "");
+    c.hash = "";
+    u.hash = "";
+    const norm = (x: URL) => x.origin + x.pathname.replace(/\/$/, "") + x.search;
+    return norm(c) === norm(u);
   } catch {
     return false;
   }
