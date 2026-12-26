@@ -156,6 +156,31 @@ GH_TOKEN=... npm run desktop:publish
 - 发版流程：改根 `package.json` 的 `version` → 提交并推 tag `v<version>`（如 `git tag v0.2.1 && git push origin v0.2.1`）→ Actions 自动构建并发布 Release
 - 在 Actions 里配置 `CSC_LINK` / `CSC_KEY_PASSWORD` secrets 后 macOS 会自动签名
 
+### macOS 签名与公证
+
+需要 Apple Developer Program 账号（$99/年）申请 **Developer ID Application** 证书；没有证书时构建仍然成功，但 macOS 首次打开需右键 → 打开，且自动更新不可用。
+
+1. 生成 CSR：钥匙串访问 → 证书助理 → 从证书颁发机构请求证书… → 选「存储到磁盘」
+2. 申请证书：登录 [developer.apple.com](https://developer.apple.com/account) → Certificates → + → **Developer ID Application** → 上传 CSR → 下载 `.cer` 并双击导入钥匙串
+3. 导出 p12：钥匙串「我的证书」找到 `Developer ID Application: xxx (TEAMID)` → 右键导出 → 保存为 `cert.p12`（设置密码）
+4. 转 base64：`base64 -i cert.p12 | pbcopy`
+5. 在 GitHub 仓库 Settings → Secrets and variables → Actions 添加：
+   - `CSC_LINK`：`cert.p12` 的 base64
+   - `CSC_KEY_PASSWORD`：p12 密码
+   - 公证二选一：
+     - 简单：`APPLE_ID`（Apple ID 邮箱）、`APPLE_APP_SPECIFIC_PASSWORD`（[appleid.apple.com](https://appleid.apple.com) 生成的 App 专用密码）、`APPLE_TEAM_ID`
+     - 推荐：`APPLE_API_KEY`（App Store Connect API 密钥 `.p8` 的 base64）、`APPLE_API_KEY_ID`、`APPLE_API_ISSUER`
+6. 推一个 tag 重新构建；GitHub Actions 会签名并公证，用户下载后可直接打开，macOS 自动更新即可生效
+7. 验证：`spctl -a -vv Argus.app` 应显示 `accepted` 且 `source=Notarized Developer ID`；`codesign --verify --deep --strict --verbose=2 Argus.app`
+
+本地手动签名打包示例：
+
+```bash
+CSC_LINK=cert.p12 CSC_KEY_PASSWORD=xxx \
+APPLE_ID=you@example.com APPLE_APP_SPECIFIC_PASSWORD=xxxx APPLE_TEAM_ID=XXXXXXXXXX \
+npm run desktop:dist
+```
+
 ### 自动更新
 
 - 应用启动约 3 秒后、之后每 6 小时检查一次 GitHub Releases（`ericzzhou/argus-seo`），也可在「设置 → 检查更新」手动触发
