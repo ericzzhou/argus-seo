@@ -77,12 +77,24 @@ interface VariantCheck {
   page2VariantStatus?: number;
 }
 
+interface CrawlieIssue {
+  rule?: string;
+  title?: string;
+  severity?: string;
+  url?: string;
+  detail?: string;
+}
+
 interface AuditResult {
   summary: AuditSummary;
   findings: Finding[];
   browser?: BrowserResult;
   pagination?: PaginationInfo;
   variants?: VariantCheck[];
+  crawlieSummary?: Record<string, any>;
+  crawlieAgent?: Record<string, any>;
+  crawlieIssues?: CrawlieIssue[];
+  crawlieRawPath?: string;
 }
 
 type Filter = "ALL" | "ERROR" | "WARN" | "INFO";
@@ -90,7 +102,7 @@ type Filter = "ALL" | "ERROR" | "WARN" | "INFO";
 export default function App() {
   const [url, setUrl] = useState("https://www.yami.com/us/en/story/where-to-buy-korean-skincare");
   const [useBrowser, setUseBrowser] = useState(true);
-  const [useCrawlie, setUseCrawlie] = useState(false);
+  const [useCrawlie, setUseCrawlie] = useState(true);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("等待检查");
   const [result, setResult] = useState<AuditResult | null>(null);
@@ -163,7 +175,7 @@ export default function App() {
                 checked={useCrawlie}
                 onChange={(e) => setUseCrawlie(e.target.checked)}
               />
-              <span>运行 crawlie 通用检查（较慢）</span>
+              <span>运行 crawlie 通用检查（默认开启，较慢）</span>
             </label>
           </div>
           <button id="run-btn" data-testid="run-btn" type="button" onClick={runAudit} disabled={loading}>
@@ -247,6 +259,42 @@ export default function App() {
                 <div><span className="meta-label">第 2 页 H1 数量</span>{result.pagination.page2H1Count ?? 0}</div>
                 <div><span className="meta-label">第 2 页 Canonical</span>{result.pagination.page2Canonical || "（空）"}</div>
                 <div><span className="meta-label">第 2 页 JSON-LD</span>{result.pagination.page2JsonLdCount ?? 0} 个（{(result.pagination.page2JsonLdTypes ?? []).join(", ")}）</div>
+              </div>
+            </section>
+          )}
+
+          {result.crawlieSummary && (
+            <section className="panel" data-testid="crawlie-panel">
+              <h2>crawlie 通用检查</h2>
+              <div className="stats">
+                <Stat label="Pages" value={Number(result.crawlieSummary.totalPages ?? 0)} />
+                <Stat label="Errors" value={Number(result.crawlieSummary.errors ?? 0)} className="error" />
+                <Stat label="Warnings" value={Number(result.crawlieSummary.warnings ?? 0)} className="warn" />
+                <Stat label="Health" value={Number(result.crawlieSummary.healthScore ?? 0)} />
+                <Stat label="GEO" value={Number(result.crawlieSummary.geoScore ?? 0)} />
+              </div>
+              <div className="meta-grid">
+                <div><span className="meta-label">A11y / Agent</span>{String(result.crawlieSummary.a11yScore ?? "-")} / {String(result.crawlieSummary.agentScore ?? "-")}</div>
+                <div><span className="meta-label">Notices</span>{String(result.crawlieSummary.notices ?? "-")}</div>
+                <div><span className="meta-label">AI 爬虫</span>{Array.isArray(result.crawlieAgent?.bots) ? `${result.crawlieAgent!.bots.filter((b: any) => b.robots === "allowed").length}/${result.crawlieAgent!.bots.length} allowed` : "-"}</div>
+                <div><span className="meta-label">原始 JSON</span><code>{result.crawlieRawPath || "（未保存）"}</code></div>
+              </div>
+              <h3>crawlie 问题（{(result.crawlieIssues ?? []).length}）</h3>
+              <div className="findings-list">
+                {(result.crawlieIssues ?? []).map((issue, idx) => {
+                  const sev = (issue.severity || "notice").toLowerCase();
+                  const sevClass = sev === "error" ? "error" : sev === "warning" ? "warn" : "info";
+                  return (
+                    <div key={`${issue.rule ?? "issue"}-${idx}`} className={`finding ${sevClass} crawlie-issue`}>
+                      <div>
+                        <span className={`sev sev-${sevClass}`}>{sev}</span>{" "}
+                        <span className="rule-id">{issue.rule || "-"}</span>{" "}
+                        <span className="rule-title">{issue.title || ""}</span>
+                      </div>
+                      {issue.detail && <div className="finding-body">{issue.detail}</div>}
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}

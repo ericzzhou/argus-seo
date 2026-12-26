@@ -17,6 +17,7 @@ interface CommonOptions {
   probeBots?: boolean;
   ua?: string;
   crawlieBin?: string;
+  crawlieRaw?: string;
   egoBrowserBin?: string;
   screenshotDir?: string;
   outDir?: string;
@@ -32,6 +33,7 @@ function toAuditOptions(opts: CommonOptions): AuditOptions {
     probeBots: Boolean(opts.probeBots),
     ua: opts.ua,
     crawlieBin: opts.crawlieBin,
+    crawlieRawPath: opts.crawlieRaw ?? (opts.outDir ? path.join(opts.outDir, "_crawlie_raw.json") : undefined),
     egoBrowserBin: opts.egoBrowserBin,
     screenshotDir: opts.screenshotDir,
     plugins: DEFAULT_PLUGINS,
@@ -104,6 +106,7 @@ function addCommonOptions(cmd: Command): Command {
     .option("--probe-bots", "传给 crawlie 做 AI 爬虫 UA 探测")
     .option("--ua <ua>", "原始 HTML 抓取 User-Agent")
     .option("--crawlie-bin <path>", "自定义 crawlie 二进制路径")
+    .option("--crawlie-raw <path>", "保存 crawlie 原始 JSON 的路径；指定 --out-dir 时默认写入 <out-dir>/_crawlie_raw.json")
     .option("--ego-browser-bin <path>", "自定义 ego-browser 路径")
     .option("--screenshot-dir <dir>", "浏览器截图保存目录")
     .option("--out-dir <dir>", "写入 report.md / report.csv / report.json 的目录")

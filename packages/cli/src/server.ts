@@ -17,6 +17,7 @@ const MIME: Record<string, string> = {
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const defaultWebDist = path.resolve(here, "../../../web/dist");
+const defaultCrawlieOutDir = path.resolve(here, "../../../out/crawlie");
 
 export function createApp(webDist = defaultWebDist): Hono {
   const app = new Hono();
@@ -35,16 +36,29 @@ export function createApp(webDist = defaultWebDist): Hono {
     const url = typeof body.url === "string" ? body.url.trim() : "";
     if (!url) return c.json({ error: "url is required" }, 400);
     try {
+      const useCrawlie = body.crawlie !== false;
+      const safeSlug = (() => {
+        try {
+          return new URL(url).pathname.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "page";
+        } catch {
+          return "page";
+        }
+      })();
+      const crawlieRawPath = useCrawlie
+        ? path.join(defaultCrawlieOutDir, `${safeSlug}-${Date.now()}.json`)
+        : undefined;
       const result: AuditResult = await runAudit(url, {
         useBrowser: Boolean(body.browser),
-        useCrawlie: body.crawlie !== false,
+        useCrawlie,
         useVariants: body.variants !== false,
         probeBots: Boolean(body.probeBots),
+        crawlieRawPath,
       });
       if (result.browser?.screenshotPath && existsSync(result.browser.screenshotPath)) {
         const bytes = readFileSync(result.browser.screenshotPath);
         result.browser.screenshotDataUrl = `data:image/png;base64,${bytes.toString("base64")}`;
       }
+      console.error(`[audit] ${url} -> ${result.summary.conclusion} (errors=${result.summary.errors}, warnings=${result.summary.warnings}, crawlie=${useCrawlie ? "on" : "off"}, raw=${result.crawlieRawPath ?? "-"})`);
       return c.json(result);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);

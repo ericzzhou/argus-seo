@@ -91,6 +91,16 @@ CLI 支持 `--fail-on error|warn` 用于 CI。
 
 crawlie 报出的 `broken-link` 不会直接判为 ERROR：只有 `404` / `410` 或工具自行复核确认的链接才会报告为失效；Facebook、App Store 等对爬虫返回 400/403/超时的链接不会误报。
 
+### crawlie 通用检查
+
+crawlie 默认启用；CLI 用 `--no-crawlie` 跳过，Web 界面可取消勾选。
+
+- Web 界面新增「crawlie 通用检查」面板：显示 Health/GEO/A11y/Agent 分数、AI 爬虫放行情况、crawlie 全量 issue 列表和原始 JSON 路径
+- API 返回 `crawlieSummary`、`crawlieAgent`、`crawlieIssues`、`crawlieRawPath`
+- CLI 使用 `--out-dir` 时默认保存 `<out-dir>/_crawlie_raw.json`；也可用 `--crawlie-raw <path>` 指定
+- Web server 保存到 `out/crawlie/<slug>-<timestamp>.json`
+- `report.json` 同时包含 crawlie 汇总、issue 列表和原始 JSON 路径
+
 ## 插件机制
 
 **默认只跑通用规则，不加载任何站点插件。** 站点规则通过 `AuditPlugin` 接口按需加载：
@@ -133,7 +143,7 @@ npm run serve -- --port 4317
 
 - `GET /api/health`
 - `GET /api/rules`
-- `POST /api/audits` `{ "url": "...", "browser": true, "crawlie": false }`
+- `POST /api/audits` `{ "url": "...", "browser": true, "crawlie": true }`
 
 前端只调用 API，不包含规则逻辑。
 

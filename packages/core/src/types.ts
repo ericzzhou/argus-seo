@@ -106,6 +106,7 @@ export interface AuditOptions {
   probeBots?: boolean;
   ua?: string;
   crawlieBin?: string;
+  crawlieRawPath?: string;
   egoBrowserBin?: string;
   screenshotDir?: string;
   plugins?: AuditPlugin[];
@@ -172,6 +173,9 @@ export interface AuditResult {
   pagination?: PaginationInfo;
   variants?: VariantCheck[];
   crawlieSummary?: unknown;
+  crawlieAgent?: unknown;
+  crawlieIssues?: CrawlieIssue[];
+  crawlieRawPath?: string;
 }
 
 export interface CrawliePage {

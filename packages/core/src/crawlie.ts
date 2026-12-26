@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { CrawlieIssue, CrawliePage } from "./types.js";
@@ -10,6 +10,7 @@ export interface CrawlieRunResult {
   summary?: Record<string, unknown>;
   agent?: Record<string, unknown>;
   raw?: unknown;
+  rawPath?: string;
 }
 
 function runCommand(cmd: string, args: string[], timeoutMs = 900_000): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -33,7 +34,7 @@ function runCommand(cmd: string, args: string[], timeoutMs = 900_000): Promise<{
 
 export async function runCrawlie(
   urls: string[],
-  options: { bin?: string; probeBots?: boolean } = {},
+  options: { bin?: string; probeBots?: boolean; savePath?: string } = {},
 ): Promise<CrawlieRunResult | null> {
   if (urls.length === 0) return null;
   const tmpDir = mkdtempSync(path.join(os.tmpdir(), "argus-seo-crawlie-"));
@@ -54,12 +55,23 @@ export async function runCrawlie(
       return null;
     }
     const raw = JSON.parse(readFileSync(outFile, "utf8"));
+    let rawPath: string | undefined;
+    if (options.savePath) {
+      try {
+        mkdirSync(path.dirname(options.savePath), { recursive: true });
+        copyFileSync(outFile, options.savePath);
+        rawPath = options.savePath;
+      } catch (err) {
+        console.error(`[warn] 保存 crawlie 原始 JSON 失败 ${options.savePath}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
     return {
       pages: (raw.pages ?? []) as CrawliePage[],
       issues: (raw.issues ?? []) as CrawlieIssue[],
       summary: raw.summary,
       agent: raw.agent,
       raw,
+      rawPath,
     };
   } catch (err) {
     console.error(`[warn] crawlie 调用失败: ${err instanceof Error ? err.message : String(err)}`);

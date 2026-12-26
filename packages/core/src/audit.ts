@@ -825,18 +825,35 @@ export async function runAudit(url: string, options: AuditOptions = {}): Promise
 
   let crawliePage: CrawliePage | undefined;
   let crawlieIssues: CrawlieIssue[] | undefined;
+  let crawlieAllIssues: CrawlieIssue[] | undefined;
   let crawlieSummary: unknown;
+  let crawlieAgent: unknown;
+  let crawlieRawPath: string | undefined;
   if (options.useCrawlie !== false) {
-    const crawlie = await runCrawlie([url], { bin: options.crawlieBin, probeBots: options.probeBots });
+    const crawlie = await runCrawlie([url], {
+      bin: options.crawlieBin,
+      probeBots: options.probeBots,
+      savePath: options.crawlieRawPath,
+    });
     if (crawlie) {
       crawliePage = crawlie.pages.find((p) => p.url === url || p.finalUrl === url || p.url === raw.finalUrl || p.finalUrl === raw.finalUrl);
       crawlieIssues = crawlie.issues.filter((i) => i.url === url || i.url === raw.finalUrl);
+      crawlieAllIssues = crawlie.issues;
       crawlieSummary = crawlie.summary;
+      crawlieAgent = crawlie.agent;
+      crawlieRawPath = crawlie.rawPath;
     }
   }
 
   const { summary, findings } = analyzePage(url, raw, parsed, robots, crawliePage, crawlieIssues, options.plugins);
-  const result: AuditResult = { summary, findings: await filterBrokenLinks(findings), crawlieSummary };
+  const result: AuditResult = {
+    summary,
+    findings: await filterBrokenLinks(findings),
+    crawlieSummary,
+    crawlieAgent,
+    crawlieIssues: crawlieAllIssues,
+    crawlieRawPath,
+  };
 
   const currentUrl = (() => {
     try { return new URL(url); } catch { return null; }
