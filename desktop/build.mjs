@@ -17,7 +17,8 @@ const desktopDir = path.join(root, "desktop");
 const distDir = path.join(desktopDir, "dist");
 mkdirSync(distDir, { recursive: true });
 
-execFileSync("npm", ["--workspace", "web", "run", "build"], { cwd: root, stdio: "inherit" });
+const viteBin = path.join(root, "node_modules", "vite", "bin", "vite.js");
+execFileSync(process.execPath, [viteBin, "build"], { cwd: path.join(root, "web"), stdio: "inherit" });
 
 await build({
   entryPoints: [path.join(desktopDir, "main.ts")],
