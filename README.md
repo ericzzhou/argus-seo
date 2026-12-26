@@ -152,8 +152,9 @@ GH_TOKEN=... npm run desktop:publish
 ### 图标与 GitHub Actions 自动打包
 
 - 应用图标在 `desktop/resources/`：`icon.svg`（源文件）、`icon.png`（1024）、`icon.icns`、`icon.ico`；修改 `icon.svg` 后用 `node_modules/.bin/electron desktop/scripts/render-icon.cjs --no-sandbox --disable-gpu` 重新生成 PNG，再用 `sips` + `iconutil` 生成 icns
-- `.github/workflows/desktop-release.yml`：推送 `v*` tag（或手动触发 workflow_dispatch，手动触发只构建不发布）时，GitHub Actions 在 macOS / Windows / Linux 上自动打包，并创建 GitHub Release 上传全部产物（`latest*.yml` 一并上传，供自动更新使用）
+- `.github/workflows/desktop-release.yml`：推送 `v*` tag（或手动触发 workflow_dispatch，手动触发只构建不发布）时，GitHub Actions 在 macOS / Windows / Linux 上自动打包，并把全部产物（含 `latest*.yml`）发布到公开的 release 仓库 **`eric-yami/argus-releases`**
 - 发版流程：改根 `package.json` 的 `version` → 提交并推 tag `v<version>`（如 `git tag v0.2.1 && git push origin v0.2.1`）→ Actions 自动构建并发布 Release
+- **Actions secret `RELEASE_TOKEN`**：源码仓库 `ericzzhou/argus-seo` 保持私有，release job 需要用到公开仓库 `eric-yami/argus-releases` 的写权限，所以要在 `ericzzhou/argus-seo` → Settings → Secrets and variables → Actions 添加 `RELEASE_TOKEN`（fine-grained PAT，仅授权 `eric-yami/argus-releases`，权限 `Contents: Read and write`）
 - 在 Actions 里配置 `CSC_LINK` / `CSC_KEY_PASSWORD` secrets 后 macOS 会自动签名
 
 ### macOS 签名与公证
@@ -183,14 +184,14 @@ npm run desktop:dist
 
 ### 自动更新
 
-- 应用启动约 3 秒后、之后每 6 小时检查一次 GitHub Releases（`ericzzhou/argus-seo`），也可在「设置 → 检查更新」手动触发
+- 应用启动约 3 秒后、之后每 6 小时检查一次 GitHub Releases（公开仓库 **`eric-yami/argus-releases`**），也可在「设置 → 检查更新」手动触发
 - 发现新版本会自动后台下载：页面顶部横幅显示下载进度；下载完成后弹窗 + 顶部横幅提示「立即重启更新」
 - 更新机制基于 `electron-updater` + GitHub Releases，依赖 electron-builder 生成的 `latest-mac.yml`（macOS）和 `Argus-<version>-<arch>.zip`
 - 发新版本步骤：改根 `package.json` 的 `version` → 重新打包 → 在 GitHub 创建 Release，把 `Argus-<version>-<arch>.zip`、`.dmg`、`latest-mac.yml` 作为 Release assets 上传（或直接用 `npm run desktop:publish` 自动上传）
 - **macOS 注意**：
   - 有 Developer ID 签名时使用 `electron-updater`（Squirrel）自动下载并重启更新
   - 未签名（没有 Apple Developer Program 账号）时，macOS 自动切到兜底更新：查 GitHub 最新 Release → 下载 dmg 到「下载」目录 → 弹窗/横幅提示「打开安装包」，用户把 Argus 拖进「应用程序」覆盖即可；首次打开未签名应用需右键 → 打开
-- **仓库必须 Public**：客户端检查更新走 GitHub Releases API / 下载 Release 资产，私有仓库未授权会返回 404，所有平台的自动更新都会不可用
+- **发布仓库必须 Public**：客户端检查更新走 GitHub Releases API / 下载 Release 资产，私有仓库未授权会返回 404。源码仓库可以保持私有，Release 发布到公开的 `eric-yami/argus-releases`
 - Windows/Linux 的 electron-builder 配置已写好（`win` / `linux` target），需在对应平台打包
 
 ## 验证

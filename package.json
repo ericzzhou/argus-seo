@@ -77,8 +77,8 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "ericzzhou",
-        "repo": "argus-seo"
+        "owner": "eric-yami",
+        "repo": "argus-releases"
       }
     ]
   }
