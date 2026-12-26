@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
-import { runAudit, RULE_META, type AuditResult } from "@argus/core";
+import { diagnoseUrls, RULE_POLICY, type DiagnosisReport } from "@argus/core";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -24,7 +24,7 @@ export function createApp(webDist = defaultWebDist): Hono {
 
   app.get("/api/health", (c) => c.json({ ok: true, name: "argus", version: "0.1.0" }));
 
-  app.get("/api/rules", (c) => c.json(RULE_META));
+  app.get("/api/rules", (c) => c.json(RULE_POLICY));
 
   app.post("/api/audits", async (c) => {
     let body: Record<string, unknown>;
@@ -36,7 +36,6 @@ export function createApp(webDist = defaultWebDist): Hono {
     const url = typeof body.url === "string" ? body.url.trim() : "";
     if (!url) return c.json({ error: "url is required" }, 400);
     try {
-      const useCrawlie = body.crawlie !== false;
       const safeSlug = (() => {
         try {
           return new URL(url).pathname.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "page";
@@ -44,22 +43,16 @@ export function createApp(webDist = defaultWebDist): Hono {
           return "page";
         }
       })();
-      const crawlieRawPath = useCrawlie
-        ? path.join(defaultCrawlieOutDir, `${safeSlug}-${Date.now()}.json`)
-        : undefined;
-      const result: AuditResult = await runAudit(url, {
-        useBrowser: Boolean(body.browser),
-        useCrawlie,
-        useVariants: body.variants !== false,
-        probeBots: Boolean(body.probeBots),
+      const crawlieRawPath = path.join(defaultCrawlieOutDir, `${safeSlug}-${Date.now()}.json`);
+      const report: DiagnosisReport = await diagnoseUrls([url], {
         crawlieRawPath,
+        probeBots: Boolean(body.probeBots),
       });
-      if (result.browser?.screenshotPath && existsSync(result.browser.screenshotPath)) {
-        const bytes = readFileSync(result.browser.screenshotPath);
-        result.browser.screenshotDataUrl = `data:image/png;base64,${bytes.toString("base64")}`;
-      }
-      console.error(`[audit] ${url} -> ${result.summary.conclusion} (errors=${result.summary.errors}, warnings=${result.summary.warnings}, crawlie=${useCrawlie ? "on" : "off"}, raw=${result.crawlieRawPath ?? "-"})`);
-      return c.json(result);
+      const page = report.pages[0];
+      console.error(
+        `[audit] ${url} -> ${page?.verdict ?? "-"} (issues=${page?.issues.length ?? 0}, folded=${page?.mutedCount ?? 0}, raw=${crawlieRawPath})`,
+      );
+      return c.json(report);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 500);
     }

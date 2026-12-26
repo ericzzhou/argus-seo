@@ -1,0 +1,506 @@
+// 诊断层：读取 crawlie 的 JSON 输出，生成中文、结论先行的 SEO 诊断报告。
+// crawlie 负责采集与通用规则；这里负责过滤噪音、翻译、按根因合并。
+
+import { runCrawlie } from "./crawlie.js";
+import type {
+  CrawlieIssue,
+  CrawliePage,
+  CrawlieRaw,
+  DiagnoseOptions,
+  DiagnosisIssue,
+  DiagnosisPage,
+  DiagnosisReport,
+  IssueLevel,
+  MutedRuleCount,
+} from "./types.js";
+
+// 默认不进入主报告的规则：安全响应头、图片细节、通用 GEO/Agent 建议、可读性、URL 细节等
+export const MUTED_RULES = new Set<string>([
+  "no-hsts",
+  "no-csp",
+  "no-content-type-options",
+  "no-frame-options",
+  "no-referrer-policy",
+  "no-compression",
+  "image-no-dimensions",
+  "image-missing-alt",
+  "image-too-heavy",
+  "slow-response",
+  "large-page",
+  "lcp-poor",
+  "lcp-needs-improvement",
+  "cls-poor",
+  "cls-needs-improvement",
+  "fcp-slow",
+  "geo-no-llms-txt",
+  "geo-no-author",
+  "geo-not-answerable",
+  "geo-no-semantic-html",
+  "geo-thin-for-ai",
+  "geo-no-structured-data",
+  "geo-ready",
+  "agent-no-markdown",
+  "agent-no-content-signals",
+  "agent-no-discovery",
+  "agent-no-link-header",
+  "readability-difficult",
+  "readability-very-difficult",
+  "spelling-errors",
+  "thin-content",
+  "low-text-ratio",
+  "protocol-relative-links",
+  "favicon-missing",
+  "deprecated-html",
+  "url-uppercase",
+  "url-underscores",
+  "url-non-ascii",
+  "url-too-long",
+  "url-parameters",
+  "url-tracking-params",
+  "url-internal-search",
+  "amp-broken",
+  "amp-redirect",
+]);
+
+export function isMutedRule(rule: string): boolean {
+  return MUTED_RULES.has(rule) || rule.startsWith("a11y-");
+}
+
+// crawlie 规则 ID → 中文问题 + 修法；未收录的规则回退到 crawlie 英文标题
+export const RULE_ZH: Record<string, { title: string; fix: string }> = {
+  "broken-link": { title: "失效外链", fix: "更新或移除返回 404/410 的链接" },
+  "connection-error": { title: "请求失败", fix: "排查网络或服务端是否可访问" },
+  "server-error": { title: "页面返回 5xx", fix: "排查服务端错误" },
+  "client-error": { title: "页面返回 4xx", fix: "确认链接或路由是否正确" },
+  redirect: { title: "页面发生重定向", fix: "确认重定向目标是否为最终可索引的 200 页面" },
+  "redirect-chain": { title: "重定向链", fix: "合并重定向，保证入口 URL 最多 1 跳到达最终页" },
+  "redirect-loop": { title: "重定向循环", fix: "检查 301/302 映射是否存在循环" },
+  "redirect-temporary": { title: "临时重定向", fix: "长期目标页使用 301 而不是 302" },
+  "redirect-out-of-scope": { title: "跳转到站外", fix: "确认跨域跳转是否预期" },
+  "meta-refresh": { title: "Meta Refresh 跳转", fix: "改用 HTTP 301/302" },
+  "canonical-missing": { title: "缺少 canonical", fix: "为可索引页面输出唯一 canonical" },
+  canonicalised: { title: "canonical 指向其他页面", fix: "确认规范页是否正确；可索引页应自引用" },
+  "canonical-to-broken": { title: "canonical 指向失效 URL", fix: "修正 canonical 目标" },
+  "canonical-to-redirect": { title: "canonical 指向重定向 URL", fix: "canonical 直接指向最终 200 地址" },
+  "canonical-cross-host": { title: "canonical 指向其他域名", fix: "跨域名 canonical 会把权重转移出去，确认是否预期" },
+  "canonical-conflict": { title: "多个互相冲突的 canonical", fix: "只输出一个 canonical" },
+  "canonical-multiple": { title: "多个 canonical", fix: "只输出一个 canonical" },
+  "render-canonical-mismatch": { title: "canonical 被 JavaScript 改写", fix: "canonical 应在服务端 HTML 中输出且不被 JS 修改" },
+  "render-canonical-js": { title: "canonical 只在渲染后 DOM 出现", fix: "canonical 改为服务端直出" },
+  "h1-missing": { title: "缺少 H1", fix: "页面应有且仅有 1 个可见 H1" },
+  "h1-multiple": { title: "多个 H1", fix: "保留 1 个主 H1，其余降为 H2" },
+  "h1-too-long": { title: "H1 过长", fix: "H1 保持简洁，能说清页面主题" },
+  "h1-duplicate": { title: "H1 重复", fix: "每个页面 H1 保持唯一" },
+  "h2-missing": { title: "缺少 H2", fix: "长页面补 H2 小标题" },
+  "render-h1-js": { title: "H1 只在渲染后 DOM 出现", fix: "H1 改为服务端直出" },
+  "render-h1-modified": { title: "H1 被 JavaScript 修改", fix: "H1 保持服务端直出且不被 JS 改写" },
+  noindex: { title: "页面标记了 noindex", fix: "确认是否预期；需要被收录的页面应去掉 noindex" },
+  nofollow: { title: "页面标记了 nofollow", fix: "确认是否预期" },
+  "noindex-canonical-conflict": { title: "noindex 与 canonical 同时存在", fix: "noindex 页面不要再输出 canonical；无效页面建议直接返回 404" },
+  "x-robots-noindex": { title: "响应头 X-Robots-Tag 含 noindex", fix: "确认是否预期" },
+  "robots-none": { title: "meta robots=none", fix: "确认是否预期" },
+  "blocked-by-robots": { title: "被 robots.txt 屏蔽", fix: "确认 robots.txt 是否误屏蔽" },
+  "no-robots-txt": { title: "缺少 robots.txt", fix: "补 robots.txt" },
+  "sitemap-broken": { title: "sitemap 中含失效 URL", fix: "清理 sitemap" },
+  "sitemap-redirect": { title: "sitemap 中含重定向 URL", fix: "sitemap 只放最终 200 地址" },
+  "sitemap-noindex": { title: "sitemap 中含 noindex URL", fix: "noindex 页面不要放进 sitemap" },
+  "sitemap-canonicalized": { title: "sitemap 中含非规范页", fix: "sitemap 只放 canonical 页" },
+  "not-in-sitemap": { title: "可索引页面未出现在 sitemap", fix: "确认是否应加入 sitemap" },
+  "render-noindex-raw-only": { title: "noindex 只存在于原始 HTML", fix: "确认源站是否应输出 noindex" },
+  "render-noindex-js": { title: "noindex 由 JavaScript 注入", fix: "noindex 改为服务端直出" },
+  "content-requires-js": { title: "页面内容依赖 JavaScript 渲染", fix: "关键正文改为服务端直出" },
+  "structured-data-invalid": { title: "JSON-LD 无法解析", fix: "修复 JSON-LD 语法" },
+  "structured-data-missing": { title: "页面没有结构化数据", fix: "按页面类型补 JSON-LD" },
+  "schema-missing-required": { title: "结构化数据缺少必填字段", fix: "补齐必填字段，否则富结果可能不通过校验" },
+  "schema-missing-recommended": { title: "结构化数据缺少推荐字段", fix: "推荐字段非必填，按富结果展示需要取舍" },
+  "title-missing": { title: "缺少 Title", fix: "在页面 metadata 中补 Title" },
+  "title-too-short": { title: "Title 过短", fix: "Title 建议 30–60 字符，能说清页面主题" },
+  "title-too-long": { title: "Title 过长", fix: "Title 建议不超过 60 字符，避免在搜索结果中被截断" },
+  "title-multiple": { title: "多个 Title", fix: "只输出 1 个 Title" },
+  "title-duplicate": { title: "Title 重复", fix: "不同页面应有不同的 Title" },
+  "description-missing": { title: "缺少 Meta Description", fix: "补 meta description" },
+  "description-too-long": { title: "Meta Description 过长", fix: "Meta Description 建议 ≤160 字符" },
+  "description-too-short": { title: "Meta Description 过短", fix: "Meta Description 建议 70–160 字符" },
+  "description-multiple": { title: "多个 Meta Description", fix: "只输出 1 个 Meta Description" },
+  "description-duplicate": { title: "Meta Description 重复", fix: "不同页面应有不同的描述" },
+  "render-title-js": { title: "Title 只在渲染后 DOM 出现", fix: "Title 改为服务端直出" },
+  "render-title-modified": { title: "Title 被 JavaScript 修改", fix: "Title 保持服务端直出且不被 JS 改写" },
+  "render-description-js": { title: "Meta Description 只在渲染后 DOM 出现", fix: "Meta Description 改为服务端直出" },
+  "render-description-modified": { title: "Meta Description 被 JavaScript 修改", fix: "保持服务端直出且不被 JS 改写" },
+  "og-missing": { title: "缺少 Open Graph 标签", fix: "补 og:title、og:description、og:image、og:url" },
+  "og-incomplete": { title: "Open Graph 缺少图片", fix: "补 og:image" },
+  "twitter-missing": { title: "缺少 Twitter Card", fix: "补 twitter:card、标题、描述和图片" },
+  "pagination-broken": { title: "分页链接失效", fix: "修复分页链接" },
+  orphan: { title: "孤立页面", fix: "从站内入口添加链接" },
+  "dead-end": { title: "死胡同页面", fix: "页面内补站内链接" },
+  "deep-page": { title: "点击深度过深", fix: "缩短入口路径" },
+  "too-many-links": { title: "页面外链过多", fix: "精简页面链接" },
+  "nofollow-internal-links": { title: "站内链接带 nofollow", fix: "去掉站内链接的 nofollow" },
+  "generic-anchor-text": { title: "锚文本过于笼统", fix: "使用描述性锚文本" },
+  "render-js-only-links": { title: "站内链接只在渲染后出现", fix: "站内链接改为服务端输出" },
+  "lang-missing": { title: "html 缺少 lang", fix: "输出正确的 html lang 属性" },
+  "hreflang-incomplete": { title: "hreflang 不完整", fix: "补全 hreflang" },
+  "hreflang-invalid-code": { title: "hreflang 语言码非法", fix: "使用合法的 ISO 语言码" },
+  "hreflang-broken": { title: "hreflang 指向失效 URL", fix: "修正 hreflang 目标" },
+  "hreflang-no-return": { title: "hreflang 缺少回指", fix: "补齐双向 hreflang" },
+  "hreflang-no-x-default": { title: "hreflang 缺少 x-default", fix: "补 x-default" },
+  "viewport-missing": { title: "缺少 viewport", fix: "补 viewport meta" },
+  "viewport-multiple": { title: "多个 viewport", fix: "只保留一个 viewport" },
+  "soft-404": { title: "疑似软 404", fix: "无效页面应返回 404/410，而不是 200 空壳" },
+  "lorem-ipsum": { title: "页面含占位文案", fix: "替换 Lorem Ipsum" },
+  "duplicate-content": { title: "重复内容", fix: "确认 canonical 或内容差异" },
+  "near-duplicate-content": { title: "近似重复内容", fix: "确认 canonical 或内容差异" },
+  "not-secure": { title: "页面未使用 HTTPS", fix: "改为 HTTPS" },
+  "mixed-content": { title: "Mixed Content", fix: "把 http:// 资源改为 https://" },
+  "url-space": { title: "URL 含空格", fix: "URL 不应包含空格" },
+  "url-double-slash": { title: "URL 含多余斜杠", fix: "规范 URL 路径" },
+  "url-repetitive-path": { title: "URL 路径重复", fix: "检查路径拼接是否重复" },
+  "url-case-duplicate": { title: "URL 大小写重复页", fix: "统一大小写并 301" },
+  "url-slash-duplicate": { title: "URL 尾斜杠重复页", fix: "统一尾斜杠策略并 301" },
+  "agent-ai-search-bot-blocked": { title: "AI 搜索爬虫被 robots.txt 屏蔽", fix: "确认是否希望被 AI 搜索收录" },
+  "agent-ai-search-bot-partial": { title: "AI 搜索爬虫被部分屏蔽", fix: "确认是否希望被 AI 搜索收录" },
+  "agent-bot-blocked-at-edge": { title: "AI 爬虫在边缘层被拦截", fix: "检查 WAF / CDN 拦截策略" },
+};
+
+export const RULE_POLICY = {
+  mutedRules: [...MUTED_RULES].sort(),
+  mutedPrefixes: ["a11y-"],
+  ruleZh: RULE_ZH,
+};
+
+// ---------------------------------------------------------------------------
+// 外链复核：crawlie 会把连接失败（status 0）也报成 broken-link，只认 404/410/5xx
+// ---------------------------------------------------------------------------
+
+const BROKEN_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+
+function brokenTarget(detail: string): string | null {
+  const idx = detail.lastIndexOf("→");
+  if (idx === -1) return null;
+  const target = detail.slice(idx + 1).trim();
+  return target || null;
+}
+
+async function verifyUrl(url: string): Promise<number> {
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      headers: { "user-agent": BROKEN_UA, accept: "text/html,*/*" },
+      signal: AbortSignal.timeout(12_000),
+    });
+    return res.status;
+  } catch {
+    return 0;
+  }
+}
+
+function isConfirmedDead(status: number): boolean {
+  return status === 404 || status === 410 || (status >= 500 && status <= 599);
+}
+
+function textLen(s: string | undefined | null): number {
+  return [...(s ?? "")].length;
+}
+
+function selfCanonical(page: CrawliePage): boolean {
+  if (!page.canonical || !page.url) return false;
+  try {
+    const c = new URL(page.canonical);
+    const u = new URL(page.url);
+    return c.origin === u.origin && c.pathname.replace(/\/$/, "") === u.pathname.replace(/\/$/, "");
+  } catch {
+    return false;
+  }
+}
+
+function diagnosePage(
+  page: CrawliePage,
+  allIssues: CrawlieIssue[],
+  targetStatus: Map<string, number>,
+): DiagnosisPage {
+  const url = page.url ?? "";
+  const pageUrls = new Set([page.url, page.finalUrl].filter((v): v is string => Boolean(v)));
+  const issues = allIssues.filter((i) => Boolean(i.url) && pageUrls.has(i.url as string));
+  const muted: Array<{ rule: string; count: number }> = [];
+  const addMuted = (rule: string) => {
+    const cur = muted.find((m) => m.rule === rule);
+    if (cur) cur.count += 1;
+    else muted.push({ rule, count: 1 });
+  };
+
+  const active: CrawlieIssue[] = [];
+  for (const i of issues) {
+    const rule = i.rule ?? "";
+    if (isMutedRule(rule)) addMuted(rule);
+    else active.push(i);
+  }
+
+  const out: DiagnosisIssue[] = [];
+  const consumed = new Set<string>();
+
+  const noindex = /noindex/i.test(page.metaRobots ?? "");
+  const soft404 =
+    page.status === 200 &&
+    noindex &&
+    Boolean(page.canonicalized) &&
+    ((page.h1?.length ?? 0) === 0 || textLen(page.title) <= 10);
+
+  if (soft404) {
+    for (const r of ["h1-missing", "noindex", "canonicalised", "noindex-canonical-conflict", "title-too-short"]) {
+      consumed.add(r);
+    }
+    out.push({
+      level: "error",
+      title: "疑似软 404：无效页面返回 200 空壳",
+      evidence: [
+        `Title：${page.title ? `“${page.title}”（${textLen(page.title)} 字符）` : "空"}`,
+        `H1：${page.h1?.length ?? 0} 个`,
+        `meta robots：${page.metaRobots ?? "空"}`,
+        `canonical：${page.canonical ?? "空"}`,
+      ],
+      fix: "无效商品/页面路径返回 404 或 410，不要返回 200 空壳；同时去掉 noindex+canonical 冲突",
+    });
+  }
+
+  const schemaRec = active.filter((i) => i.rule === "schema-missing-recommended");
+  if (schemaRec.length > 0) {
+    consumed.add("schema-missing-recommended");
+    const grouped = new Map<string, number>();
+    for (const i of schemaRec) {
+      const d = i.detail ?? "未知字段";
+      grouped.set(d, (grouped.get(d) ?? 0) + 1);
+    }
+    const evidence = [...grouped.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([d, n]) => `${d} ×${n}`);
+    if (grouped.size > 8) evidence.push(`另有 ${grouped.size - 8} 类`);
+    out.push({
+      level: "advice",
+      title: `结构化数据缺少推荐字段（${schemaRec.length} 处）`,
+      evidence,
+      fix: "推荐字段非必填，按富结果展示需要取舍；优先补 Offer url、Organization logo 等有实际展示价值的字段",
+    });
+  }
+
+  const broken = active.filter((i) => i.rule === "broken-link");
+  if (broken.length > 0) {
+    consumed.add("broken-link");
+    const confirmed = new Map<string, { status: number; count: number }>();
+    const unconfirmed: string[] = [];
+    for (const i of broken) {
+      const target = brokenTarget(i.detail ?? "");
+      if (!target) continue;
+      const status = targetStatus.get(target) ?? 0;
+      if (isConfirmedDead(status)) {
+        const cur = confirmed.get(target) ?? { status, count: 0 };
+        cur.count += 1;
+        confirmed.set(target, cur);
+      } else {
+        unconfirmed.push(target);
+      }
+    }
+    if (confirmed.size > 0) {
+      out.push({
+        level: "error",
+        title: `失效外链（${confirmed.size} 个）`,
+        evidence: [...confirmed.entries()].map(([u, v]) => `${u} → HTTP ${v.status}（页面上出现 ${v.count} 次）`),
+        fix: "更新或移除这些失效链接",
+      });
+    }
+    for (const _ of new Set(unconfirmed)) addMuted("broken-link(unconfirmed)");
+  }
+
+  const rest = active.filter((i) => !consumed.has(i.rule ?? ""));
+  const byRule = new Map<string, CrawlieIssue[]>();
+  for (const i of rest) {
+    const rule = i.rule ?? "";
+    if (!byRule.has(rule)) byRule.set(rule, []);
+    byRule.get(rule)!.push(i);
+  }
+  for (const [rule, items] of byRule) {
+    const zh = RULE_ZH[rule] ?? { title: items[0].title ?? rule, fix: "参考 crawlie 规则说明" };
+    const level: IssueLevel = items.some((i) => i.severity === "error")
+      ? "error"
+      : items.some((i) => i.severity === "warning")
+        ? "warn"
+        : "advice";
+    const evidence = [...new Set(items.map((i) => i.detail || i.title).filter((v): v is string => Boolean(v)))].slice(0, 5);
+    out.push({ level, title: zh.title, evidence, fix: zh.fix });
+  }
+
+  const passed: string[] = [];
+  if (page.status === 200) {
+    const hops = page.redirectChain?.length ?? 0;
+    passed.push(`HTTP 200${hops ? `（${hops} 次跳转）` : "，无跳转"}`);
+  }
+  const titleLen = textLen(page.title);
+  if (titleLen >= 30 && titleLen <= 60) passed.push(`Title 正常（${titleLen} 字符）`);
+  const descLen = textLen(page.metaDescription);
+  if (descLen > 0 && descLen <= 160) passed.push(`Meta Description 正常（${descLen} 字符）`);
+  if ((page.h1?.length ?? 0) === 1) passed.push("唯一可见 H1");
+  if (selfCanonical(page)) passed.push("canonical 自引用");
+  if (!noindex) passed.push("meta robots 未设 noindex");
+  if ((page.wordCount ?? 0) > 100) passed.push(`SSR 正文（${page.wordCount} 词）`);
+  if ((page.invalidJsonld ?? 0) === 0) passed.push("JSON-LD 可解析");
+  if (Array.isArray(page.schemaTypes) && page.schemaTypes.length > 0) {
+    passed.push(`结构化数据（${page.schemaTypes.length} 种类型）`);
+  }
+
+  const errors = out.filter((i) => i.level === "error").length;
+  const warns = out.filter((i) => i.level === "warn").length;
+  const advices = out.filter((i) => i.level === "advice").length;
+  let verdict: string;
+  let verdictLevel: IssueLevel | "pass";
+  if (errors > 0) {
+    verdict = `需要修复（${errors} 个阻断问题${warns ? `，${warns} 个警告` : ""}${advices ? `，${advices} 个建议` : ""}）`;
+    verdictLevel = "error";
+  } else if (warns > 0) {
+    verdict = `有建议（${warns} 个警告${advices ? `，${advices} 个建议` : ""}）`;
+    verdictLevel = "warn";
+  } else if (advices > 0) {
+    verdict = `有建议（${advices} 个提示）`;
+    verdictLevel = "advice";
+  } else {
+    verdict = "通过";
+    verdictLevel = "pass";
+  }
+
+  const mutedCount = muted.reduce((n, m) => n + m.count, 0);
+  return {
+    url,
+    finalUrl: page.finalUrl ?? url,
+    status: page.status ?? 0,
+    title: page.title ?? "",
+    canonical: page.canonical ?? "",
+    metaRobots: page.metaRobots ?? "",
+    verdict,
+    verdictLevel,
+    issues: out,
+    passed,
+    muted,
+    mutedCount,
+    rawIssueCount: issues.length,
+  };
+}
+
+export async function buildDiagnosis(
+  raw: CrawlieRaw,
+  options: { crawlieRawPath?: string } = {},
+): Promise<DiagnosisReport> {
+  const pages = raw.pages ?? [];
+  const allIssues = raw.issues ?? [];
+
+  const brokenTargets = [
+    ...new Set(
+      allIssues
+        .filter((i) => i.rule === "broken-link")
+        .map((i) => brokenTarget(i.detail ?? ""))
+        .filter((v): v is string => Boolean(v)),
+    ),
+  ];
+  const targetStatus = new Map<string, number>();
+  await Promise.all(
+    brokenTargets.map(async (target) => {
+      targetStatus.set(target, await verifyUrl(target));
+    }),
+  );
+
+  return {
+    generatedAt: new Date().toISOString(),
+    pages: pages.map((p) => diagnosePage(p, allIssues, targetStatus)),
+    crawlieRawPath: options.crawlieRawPath,
+    crawlieSummary: raw.summary,
+    crawlieAgent: raw.agent,
+  };
+}
+
+export async function diagnoseUrls(urls: string[], options: DiagnoseOptions = {}): Promise<DiagnosisReport> {
+  if (urls.length === 0) throw new Error("至少需要一个 URL");
+  const crawlie = await runCrawlie(urls, {
+    bin: options.crawlieBin,
+    probeBots: options.probeBots,
+    savePath: options.crawlieRawPath,
+  });
+  if (!crawlie) {
+    throw new Error("crawlie 执行失败，请确认已安装 crawlie，或使用 --crawlie-bin 指定路径");
+  }
+  return buildDiagnosis((crawlie.raw ?? {}) as CrawlieRaw, { crawlieRawPath: crawlie.rawPath });
+}
+
+// ---------------------------------------------------------------------------
+// 输出格式
+// ---------------------------------------------------------------------------
+
+const LEVEL_LABEL: Record<IssueLevel, string> = { error: "【需修复】", warn: "【警告】", advice: "【建议】" };
+
+export function diagnosisToMarkdown(report: DiagnosisReport): string {
+  const lines: string[] = [];
+  lines.push("# SEO 诊断报告", "");
+  lines.push(`- 生成时间：${new Date(report.generatedAt).toLocaleString("zh-CN")}`);
+  lines.push(`- 页面数：${report.pages.length}`);
+  if (report.crawlieRawPath) lines.push(`- crawlie 原始 JSON：${report.crawlieRawPath}`);
+  lines.push("");
+
+  for (const p of report.pages) {
+    lines.push("---", "");
+    lines.push(`## ${p.url}`, "");
+    lines.push(`**结论：${p.verdict}**`, "");
+    if (p.issues.length > 0) {
+      lines.push("### 需要关注", "");
+      p.issues.forEach((it, idx) => {
+        lines.push(`${idx + 1}. **${LEVEL_LABEL[it.level]}${it.title}**`);
+        for (const ev of it.evidence) lines.push(`   - 证据：${ev}`);
+        lines.push(`   - 怎么改：${it.fix}`);
+      });
+      lines.push("");
+    }
+    if (p.passed.length > 0) {
+      lines.push("### 已通过", "");
+      for (const c of p.passed) lines.push(`- ✓ ${c}`);
+      lines.push("");
+    }
+    if (p.mutedCount > 0) {
+      lines.push(`### 已折叠的低优先提示（${p.mutedCount} 条）`, "");
+      lines.push(p.muted.map((m) => `${m.rule}×${m.count}`).join("、"));
+      lines.push("");
+    }
+  }
+  return lines.join("\n");
+}
+
+export function diagnosisToJson(report: DiagnosisReport): string {
+  return JSON.stringify(report, null, 2);
+}
+
+function csvCell(v: unknown): string {
+  return `"${String(v ?? "").replace(/"/g, '""')}"`;
+}
+
+export function diagnosisToCsv(report: DiagnosisReport): string {
+  const header = ["url", "verdict_level", "verdict", "level", "title", "evidence", "fix"];
+  const rows: string[] = [];
+  for (const p of report.pages) {
+    if (p.issues.length === 0) {
+      rows.push([csvCell(p.url), csvCell(p.verdictLevel), csvCell(p.verdict), "", "", "", ""].join(","));
+    }
+    for (const it of p.issues) {
+      rows.push(
+        [csvCell(p.url), csvCell(p.verdictLevel), csvCell(p.verdict), csvCell(it.level), csvCell(it.title), csvCell(it.evidence.join("; ")), csvCell(it.fix)].join(","),
+      );
+    }
+  }
+  return [header.join(","), ...rows].join("\n");
+}
+
+export function diagnosisToPretty(report: DiagnosisReport): string {
+  return report.pages
+    .map((p) => {
+      const lines = [`${p.url} | ${p.verdict}`];
+      for (const it of p.issues) lines.push(`  ${it.level.toUpperCase()} ${it.title}`);
+      return lines.join("\n");
+    })
+    .join("\n");
+}

@@ -3,83 +3,66 @@ import { Command } from "commander";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { runAudit, runBatch, RULE_META, toCsv, toMarkdown, toJson, type AuditResult, type AuditOptions } from "@argus/core";
+import {
+  diagnoseUrls,
+  diagnosisToCsv,
+  diagnosisToJson,
+  diagnosisToMarkdown,
+  diagnosisToPretty,
+  RULE_POLICY,
+  type DiagnosisReport,
+} from "@argus/core";
 import { startServer } from "./server.js";
 
-const ALL_RULES = { ...RULE_META };
-// 当前默认只跑通用规则；站点专属插件需在确认后显式注册
-const DEFAULT_PLUGINS: NonNullable<AuditOptions["plugins"]> = [];
-
 interface CommonOptions {
-  browser?: boolean;
-  crawlie?: boolean;
-  variants?: boolean;
   probeBots?: boolean;
-  ua?: string;
   crawlieBin?: string;
   crawlieRaw?: string;
-  egoBrowserBin?: string;
-  screenshotDir?: string;
   outDir?: string;
   format?: string;
   failOn?: string;
 }
 
-function toAuditOptions(opts: CommonOptions): AuditOptions {
-  return {
-    useBrowser: Boolean(opts.browser),
-    useCrawlie: opts.crawlie !== false,
-    useVariants: opts.variants !== false,
-    probeBots: Boolean(opts.probeBots),
-    ua: opts.ua,
-    crawlieBin: opts.crawlieBin,
-    crawlieRawPath: opts.crawlieRaw ?? (opts.outDir ? path.join(opts.outDir, "_crawlie_raw.json") : undefined),
-    egoBrowserBin: opts.egoBrowserBin,
-    screenshotDir: opts.screenshotDir,
-    plugins: DEFAULT_PLUGINS,
-  };
+function crawlieRawPath(opts: CommonOptions): string | undefined {
+  return opts.crawlieRaw ?? (opts.outDir ? path.join(opts.outDir, "_crawlie_raw.json") : undefined);
 }
 
-function outputByFormat(results: AuditResult[], format: string): string {
+function renderReport(report: DiagnosisReport, format: string): string {
   switch (format) {
     case "json":
-      return toJson(results);
+      return diagnosisToJson(report);
     case "csv":
-      return toCsv(results);
+      return diagnosisToCsv(report);
+    case "pretty":
+      return diagnosisToPretty(report);
     case "markdown":
     case "md":
-      return toMarkdown(results);
-    default: {
-      const lines = results.map((r) => {
-        const s = r.summary;
-        return `${s.url} | ${s.pageType} | HTTP ${s.status} | ERROR ${s.errors} | WARN ${s.warnings} | ${s.conclusion}`;
-      });
-      return lines.join("\n");
-    }
+    default:
+      return diagnosisToMarkdown(report);
   }
 }
 
-function writeReports(outDir: string, results: AuditResult[]): void {
+function writeReports(outDir: string, report: DiagnosisReport): void {
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(path.join(outDir, "report.json"), toJson(results), "utf8");
-  writeFileSync(path.join(outDir, "report.md"), toMarkdown(results), "utf8");
-  writeFileSync(path.join(outDir, "report.csv"), toCsv(results), "utf8");
+  writeFileSync(path.join(outDir, "report.json"), diagnosisToJson(report), "utf8");
+  writeFileSync(path.join(outDir, "report.md"), diagnosisToMarkdown(report), "utf8");
+  writeFileSync(path.join(outDir, "report.csv"), diagnosisToCsv(report), "utf8");
 }
 
-function exitForFindings(results: AuditResult[], failOn?: string): void {
-  const errors = results.reduce((n, r) => n + r.summary.errors, 0);
-  const warnings = results.reduce((n, r) => n + r.summary.warnings, 0);
+function exitForReport(report: DiagnosisReport, failOn?: string): void {
+  const errors = report.pages.filter((p) => p.verdictLevel === "error").length;
+  const warns = report.pages.filter((p) => p.verdictLevel === "warn").length;
   if (failOn === "error" && errors > 0) process.exitCode = 1;
-  if (failOn === "warn" && (errors > 0 || warnings > 0)) process.exitCode = 1;
+  if (failOn === "warn" && (errors > 0 || warns > 0)) process.exitCode = 1;
 }
 
-function emitResult(result: AuditResult, opts: CommonOptions): void {
+function emitReport(report: DiagnosisReport, opts: CommonOptions): void {
   if (opts.outDir) {
-    writeReports(opts.outDir, [result]);
+    writeReports(opts.outDir, report);
     console.error(`已写入 ${opts.outDir}/report.{md,csv,json}`);
   }
-  console.log(outputByFormat([result], opts.format ?? "markdown"));
-  console.error(`[done] ${result.summary.url} -> ${result.summary.conclusion} (errors=${result.summary.errors}, warnings=${result.summary.warnings})`);
+  console.log(renderReport(report, opts.format ?? "markdown"));
+  for (const p of report.pages) console.error(`[done] ${p.url} -> ${p.verdict}`);
 }
 
 async function fetchSitemap(url: string, depth = 0): Promise<string[]> {
@@ -100,38 +83,42 @@ async function fetchSitemap(url: string, depth = 0): Promise<string[]> {
 
 function addCommonOptions(cmd: Command): Command {
   return cmd
-    .option("--browser", "使用 ego lite 做浏览器渲染对比与截图")
-    .option("--no-crawlie", "跳过 crawlie 通用检查")
-    .option("--no-variants", "跳过变种 URL（utm/track）验证")
     .option("--probe-bots", "传给 crawlie 做 AI 爬虫 UA 探测")
-    .option("--ua <ua>", "原始 HTML 抓取 User-Agent")
     .option("--crawlie-bin <path>", "自定义 crawlie 二进制路径")
     .option("--crawlie-raw <path>", "保存 crawlie 原始 JSON 的路径；指定 --out-dir 时默认写入 <out-dir>/_crawlie_raw.json")
-    .option("--ego-browser-bin <path>", "自定义 ego-browser 路径")
-    .option("--screenshot-dir <dir>", "浏览器截图保存目录")
     .option("--out-dir <dir>", "写入 report.md / report.csv / report.json 的目录")
     .option("--format <format>", "输出格式：markdown | json | csv | pretty", "markdown")
     .option("--fail-on <level>", "退出码门禁：none | error | warn", "none");
 }
 
-const program = new Command();
-program.name("argus").description("Argus SEO/GEO technical audit CLI").version("0.1.0");
+function toDiagnoseOptions(opts: CommonOptions) {
+  return {
+    crawlieBin: opts.crawlieBin,
+    probeBots: Boolean(opts.probeBots),
+    crawlieRawPath: crawlieRawPath(opts),
+  };
+}
 
-addCommonOptions(program.command("check <url>").description("检查单个 URL")).action(async (url: string, opts: CommonOptions) => {
-  try {
-    const result = await runAudit(url, toAuditOptions(opts));
-    emitResult(result, opts);
-    exitForFindings([result], opts.failOn);
-  } catch (err) {
-    console.error(`检查失败: ${err instanceof Error ? err.message : String(err)}`);
-    process.exitCode = 2;
-  }
-});
+const program = new Command();
+program.name("argus").description("Argus SEO 诊断 CLI（crawlie 采集 + 中文诊断层）").version("0.1.0");
+
+addCommonOptions(program.command("check <url>").description("诊断单个 URL")).action(
+  async (url: string, opts: CommonOptions) => {
+    try {
+      const report = await diagnoseUrls([url], toDiagnoseOptions(opts));
+      emitReport(report, opts);
+      exitForReport(report, opts.failOn);
+    } catch (err) {
+      console.error(`检查失败: ${err instanceof Error ? err.message : String(err)}`);
+      process.exitCode = 2;
+    }
+  },
+);
 
 addCommonOptions(
   program
     .command("batch")
-    .description("批量检查 URL")
+    .description("批量诊断 URL")
     .option("--file <file>", "URL 列表文件，一行一个")
     .option("--sitemap <url>", "sitemap URL")
     .option("--max-urls <n>", "最大 URL 数", "20"),
@@ -153,24 +140,30 @@ addCommonOptions(
     process.exitCode = 2;
     return;
   }
-  const batch = await runBatch(urls, toAuditOptions(opts));
-  if (opts.outDir) writeReports(opts.outDir, batch.results);
-  console.log(outputByFormat(batch.results, opts.format ?? "markdown"));
-  for (const r of batch.results) console.error(`[done] ${r.summary.url} -> ${r.summary.conclusion}`);
-  exitForFindings(batch.results, opts.failOn);
+  try {
+    const report = await diagnoseUrls(urls, toDiagnoseOptions(opts));
+    emitReport(report, opts);
+    exitForReport(report, opts.failOn);
+  } catch (err) {
+    console.error(`检查失败: ${err instanceof Error ? err.message : String(err)}`);
+    process.exitCode = 2;
+  }
 });
 
 program
   .command("rules")
-  .description("输出规则编号、标题、级别与归属")
+  .description("查看诊断层的规则策略（折叠规则与中文说明）")
   .option("--format <format>", "json | pretty", "json")
   .action((opts: { format?: string }) => {
     if (opts.format === "pretty") {
-      for (const [id, meta] of Object.entries(ALL_RULES)) {
-        console.log(`${id}\t${meta.severity}\t${meta.title}`);
+      console.log("已折叠（不进入主报告）：");
+      for (const r of RULE_POLICY.mutedRules) console.log(`  ${r}`);
+      console.log("中文说明：");
+      for (const [rule, meta] of Object.entries(RULE_POLICY.ruleZh)) {
+        console.log(`  ${rule}\t${meta.title}`);
       }
     } else {
-      console.log(JSON.stringify(ALL_RULES, null, 2));
+      console.log(JSON.stringify(RULE_POLICY, null, 2));
     }
   });
 
