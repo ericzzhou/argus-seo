@@ -1,0 +1,107 @@
+# argus-seo
+
+**Argus** 是一个通用的 SEO / GEO 技术检查工具：**Node/TS Core + CLI + 轻量 React Web**。
+
+- 通用能力放 `packages/core`
+- 站点专属规则通过插件加载，例如 `plugins/yami`
+- Agent 自迭代使用 CLI；人类可视化使用 Web 或后续桌面壳
+
+## 结构
+
+```text
+packages/
+  core/                通用 SEO/GEO 规则、抓取、解析、报告模型
+  cli/                 argus CLI + 本地 Web 服务
+plugins/
+  yami/                亚米站点规则插件（按域名 yami.com / yamibuy.com 生效）
+web/                   React + Vite 轻量人类界面
+```
+
+## 安装
+
+```bash
+cd /Users/ericzhou/workspace/zhouzk/argus-seo
+npm install
+```
+
+## CLI
+
+```bash
+# 单页（默认使用 crawlie + 自动加载匹配域名的插件）
+npx tsx packages/cli/src/index.ts check "https://www.yami.com/us/en/story/where-to-buy-korean-skincare"
+
+# 不跑 crawlie，只跑内置规则（快）
+npx tsx packages/cli/src/index.ts check "URL" --no-crawlie --format pretty
+
+# 加浏览器复核与截图
+npx tsx packages/cli/src/index.ts check "URL" --browser --format json
+
+# 输出报告到目录
+npx tsx packages/cli/src/index.ts check "URL" --out-dir ./out
+
+# 批量 / sitemap
+npx tsx packages/cli/src/index.ts batch --file urls.txt --out-dir ./out
+npx tsx packages/cli/src/index.ts batch --sitemap "https://www.yami.com/Sitemap/US/en/yamibuy_sitemap_cms_1.xml.gz" --max-urls 20
+
+# 规则清单（通用 + 插件）
+npx tsx packages/cli/src/index.ts rules --format pretty
+
+# 本地 Web 服务
+npm run build:web
+npx tsx packages/cli/src/index.ts serve --port 4317
+```
+
+CLI 支持 `--fail-on error|warn` 用于 CI。
+
+## 插件机制
+
+通用 core 只负责通用规则；站点规则通过 `AuditPlugin` 接口加载：
+
+```ts
+export interface AuditPlugin {
+  name: string;
+  version?: string;
+  domains?: string[];                     // 只在这些域名后缀下生效
+  rules?: Record<string, RuleMeta>;
+  evaluate: (ctx: RuleContext) => void;
+}
+```
+
+亚米规则插件位于 `plugins/yami/src/index.ts`，包含：
+
+- `Y01` Story H1 占位
+- `Y02` Story 自定义组件 SSR
+- `Y04` `data-qa-itemcard` 商品卡片节点
+- `Y05` 站内链接语言前缀
+- `Y10` 分页 canonical
+- `Y11` 筛选组合页 noindex
+- `Y20` 集合页伪 Product
+- `Y21` ItemList 图片绝对地址
+- `Y22` ItemList URL 去掉 `track`
+- `Y23` 免邮字段位置
+- `Y40` 商品标题全角括号
+- `Y43` RSC 载荷
+
+未来接入其他站点，只需新增 `plugins/<site>`，不改 core。
+
+## Web 界面
+
+```bash
+npm run build:web
+npx tsx packages/cli/src/index.ts serve --port 4317
+```
+
+打开 `http://127.0.0.1:4317`。服务只绑定 localhost，API：
+
+- `GET /api/health`
+- `GET /api/rules`
+- `POST /api/audits` `{ "url": "...", "browser": true, "crawlie": false }`
+
+前端只调用 API，不包含规则逻辑。
+
+## 验证
+
+```bash
+npx tsc -p tsconfig.base.json --noEmit
+npm run build:web
+```

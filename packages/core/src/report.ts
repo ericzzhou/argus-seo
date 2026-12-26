@@ -1,0 +1,63 @@
+import type { AuditResult, Finding } from "./types.js";
+import { RULE_META } from "./rules.js";
+
+function esc(v: unknown): string {
+  return String(v ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+}
+
+export function toCsv(results: AuditResult[]): string {
+  const header = ["url", "page_type", "rule_id", "severity", "owner", "passed", "evidence", "suggestion"];
+  const rows = results.flatMap((r) =>
+    r.findings.map((f) =>
+      [
+        r.summary.url, r.summary.pageType, f.rule_id, f.severity, f.owner,
+        String(f.passed), f.evidence, f.suggestion,
+      ]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(","),
+    ),
+  );
+  return [header.join(","), ...rows].join("\n");
+}
+
+export function toMarkdown(results: AuditResult[]): string {
+  const lines: string[] = [];
+  lines.push("# SEO 技术检查报告", "", `- 生成时间：${new Date().toLocaleString("zh-CN")}`, `- 检查 URL：${results.length}`, "");
+  lines.push("## 页面总览", "");
+  lines.push("| URL | 类型 | HTTP | 跳转 | Title | H1 | Meta | Canonical | 商品卡片 | JSON-LD | ERROR | WARN | 结论 |");
+  lines.push("|---|---|---:|---:|---|---:|---:|---|---:|---:|---:|---:|---|");
+  for (const r of results) {
+    const s = r.summary;
+    lines.push(`| ${esc(s.url)} | ${esc(s.pageType)} | ${s.status} | ${s.hops} | ${esc(s.title.slice(0, 45))} | ${s.h1} | ${s.metaLen} | ${esc(s.canonical.slice(0, 60))} | ${s.cards} | ${s.jsonld} | ${s.errors} | ${s.warnings} | ${esc(s.conclusion)} |`);
+  }
+  lines.push("");
+  const failed = results.flatMap((r) => r.findings.filter((f) => !f.passed).map((f) => ({ ...f, url: r.summary.url, pageType: r.summary.pageType })));
+  for (const sev of ["ERROR", "WARN", "INFO"] as const) {
+    const items = failed.filter((f) => f.severity === sev);
+    if (items.length === 0) continue;
+    lines.push(`## ${sev} 问题（${items.length}）`, "");
+    const groups = new Map<string, typeof items>();
+    for (const item of items) {
+      const list = groups.get(item.rule_id) ?? [];
+      list.push(item);
+      groups.set(item.rule_id, list);
+    }
+    for (const [ruleId, group] of groups) {
+      const meta = RULE_META[ruleId];
+      const first = group[0];
+      lines.push(`### ${ruleId} ${first.title ?? meta?.title ?? ruleId}（${group.length} 条）`, "");
+      lines.push(`- 归属：${first.owner ?? meta?.owner ?? "待人工判断"}`);
+      lines.push(`- 建议：${first.suggestion ?? meta?.suggestion ?? "请人工复核"}`);
+      lines.push("");
+      for (const f of group.slice(0, 40)) lines.push(`- \`${f.url}\` (${f.pageType})：${f.evidence.slice(0, 300)}`);
+      if (group.length > 40) lines.push(`- ... 另有 ${group.length - 40} 条`);
+      lines.push("");
+    }
+  }
+  if (failed.length === 0) lines.push("## 问题明细", "", "未发现 ERROR/WARN/INFO 问题。", "");
+  return lines.join("\n");
+}
+
+export function toJson(results: AuditResult[]): string {
+  return JSON.stringify({ generatedAt: new Date().toISOString(), results }, null, 2);
+}

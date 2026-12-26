@@ -1,0 +1,230 @@
+import { useMemo, useState } from "react";
+
+interface Finding {
+  rule_id: string;
+  title: string;
+  severity: "ERROR" | "WARN" | "INFO";
+  owner: string;
+  passed: boolean;
+  evidence: string;
+  suggestion: string;
+}
+
+interface AuditSummary {
+  url: string;
+  pageType: string;
+  status: number;
+  hops: number;
+  title: string;
+  h1: number;
+  metaLen: number;
+  canonical: string;
+  cards: number;
+  jsonld: number;
+  errors: number;
+  warnings: number;
+  conclusion: string;
+}
+
+interface BrowserRendered {
+  title: string;
+  h1s: Array<{ text: string; hidden: boolean }>;
+  jsonldCount: number;
+  jsonldTypes: string[];
+  cards: number;
+  productLinks: number;
+}
+
+interface BrowserResult {
+  rendered: BrowserRendered;
+  screenshotPath: string;
+  screenshotDataUrl?: string;
+}
+
+interface AuditResult {
+  summary: AuditSummary;
+  findings: Finding[];
+  browser?: BrowserResult;
+}
+
+type Filter = "ALL" | "ERROR" | "WARN" | "INFO";
+
+export default function App() {
+  const [url, setUrl] = useState("https://www.yami.com/us/en/story/where-to-buy-korean-skincare");
+  const [useBrowser, setUseBrowser] = useState(true);
+  const [useCrawlie, setUseCrawlie] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState("等待检查");
+  const [result, setResult] = useState<AuditResult | null>(null);
+  const [filter, setFilter] = useState<Filter>("ALL");
+
+  const visibleFindings = useMemo(() => {
+    if (!result) return [];
+    return result.findings.filter((f) => !f.passed && (filter === "ALL" || f.severity === filter));
+  }, [result, filter]);
+
+  async function runAudit() {
+    if (!url.trim()) {
+      setStatus("请输入 URL");
+      return;
+    }
+    setLoading(true);
+    setResult(null);
+    setStatus(useBrowser ? "抓取原始 HTML + ego lite 浏览器复核中..." : "抓取原始 HTML 检查中...");
+    try {
+      const resp = await fetch("/api/audits", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: url.trim(), browser: useBrowser, crawlie: useCrawlie }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error ?? `HTTP ${resp.status}`);
+      setResult(data as AuditResult);
+      setStatus(`检查完成：${data.summary.errors} ERROR，${data.summary.warnings} WARN`);
+    } catch (err) {
+      setStatus(`检查失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="container">
+      <header className="app-header">
+        <h1>Argus · SEO/GEO Audit</h1>
+        <p className="subtitle">Node/TS Core + CLI + Web · 通用 SEO/GEO 规则 + 可加载插件 + ego lite 浏览器复核</p>
+      </header>
+
+      <section className="panel">
+        <label className="field-label" htmlFor="url-input">页面 URL</label>
+        <input
+          id="url-input"
+          data-testid="url-input"
+          type="url"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://www.yami.com/..."
+        />
+        <div className="options">
+          <div className="checks">
+            <label className="checkbox-label">
+              <input
+                id="browser-checkbox"
+                data-testid="browser-checkbox"
+                type="checkbox"
+                checked={useBrowser}
+                onChange={(e) => setUseBrowser(e.target.checked)}
+              />
+              <span>使用 ego lite 做浏览器复核并截图</span>
+            </label>
+            <label className="checkbox-label">
+              <input
+                id="crawlie-checkbox"
+                data-testid="crawlie-checkbox"
+                type="checkbox"
+                checked={useCrawlie}
+                onChange={(e) => setUseCrawlie(e.target.checked)}
+              />
+              <span>运行 crawlie 通用检查（较慢）</span>
+            </label>
+          </div>
+          <button id="run-btn" data-testid="run-btn" type="button" onClick={runAudit} disabled={loading}>
+            {loading ? "检查中..." : "开始检查"}
+          </button>
+        </div>
+        <p id="status" data-testid="status" className="status">{status}</p>
+      </section>
+
+      {result && (
+        <>
+          <section className="panel" data-testid="summary-panel">
+            <div className="summary-header">
+              <h2>检查结果</h2>
+              <span className="badge">{result.summary.pageType}</span>
+              <span className={`badge conclusion ${result.summary.conclusion === "通过" ? "ok" : "bad"}`}>
+                {result.summary.conclusion}
+              </span>
+            </div>
+            <div className="stats">
+              <Stat label="HTTP" value={result.summary.status} />
+              <Stat label="ERROR" value={result.summary.errors} className="error" />
+              <Stat label="WARN" value={result.summary.warnings} className="warn" />
+              <Stat label="商品卡片" value={result.summary.cards} />
+              <Stat label="JSON-LD" value={result.summary.jsonld} />
+            </div>
+            <div className="meta-grid">
+              <div><span className="meta-label">Title</span>{result.summary.title || "（空）"}</div>
+              <div><span className="meta-label">Canonical</span>{result.summary.canonical || "（空）"}</div>
+              <div><span className="meta-label">H1 数量</span>{result.summary.h1}</div>
+              <div><span className="meta-label">Meta Description</span>{result.summary.metaLen} 字符</div>
+            </div>
+          </section>
+
+          <section className="panel" data-testid="findings-panel">
+            <h2>问题明细</h2>
+            <div className="filters">
+              {(["ALL", "ERROR", "WARN", "INFO"] as Filter[]).map((sev) => (
+                <button
+                  key={sev}
+                  type="button"
+                  className={`filter-btn ${filter === sev ? "active" : ""}`}
+                  data-testid={`filter-${sev}`}
+                  onClick={() => setFilter(sev)}
+                >
+                  {sev === "ALL" ? "全部" : sev}
+                </button>
+              ))}
+            </div>
+            {visibleFindings.length === 0 ? (
+              <p className="empty">当前筛选条件下没有发现问题。</p>
+            ) : (
+              <div className="findings-list">
+                {visibleFindings.map((f, idx) => (
+                  <details key={`${f.rule_id}-${idx}`} className={`finding ${f.severity.toLowerCase()}`} open>
+                    <summary>
+                      <span className={`sev sev-${f.severity.toLowerCase()}`}>{f.severity}</span>
+                      <span className="rule-id">{f.rule_id}</span>
+                      <span className="rule-title">{f.title}</span>
+                      <span className="owner">{f.owner}</span>
+                    </summary>
+                    <div className="finding-body">
+                      <div><span className="label">证据</span>{f.evidence}</div>
+                      <div><span className="label">建议</span>{f.suggestion}</div>
+                    </div>
+                  </details>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {result.browser && (
+            <section className="panel" data-testid="browser-panel">
+              <h2>浏览器复核</h2>
+              <p className="status">
+                渲染后 Title：{result.browser.rendered.title || "（空）"}；JSON-LD：{result.browser.rendered.jsonldCount}；商品卡片：{result.browser.rendered.cards}
+              </p>
+              {result.browser.screenshotDataUrl && (
+                <img
+                  id="browser-screenshot"
+                  data-testid="browser-screenshot"
+                  className="screenshot"
+                  src={result.browser.screenshotDataUrl}
+                  alt="浏览器截图"
+                />
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </main>
+  );
+}
+
+function Stat({ label, value, className = "" }: { label: string; value: number; className?: string }) {
+  return (
+    <div className={`stat ${className}`}>
+      <span className="stat-value">{value}</span>
+      <span className="stat-label">{label}</span>
+    </div>
+  );
+}

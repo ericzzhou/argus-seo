@@ -1,0 +1,16 @@
+{
+  "name": "@argus/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "argus": "src/index.ts"
+  },
+  "dependencies": {
+    "@argus/core": "*",
+    "@argus/plugin-yami": "*",
+    "@hono/node-server": "^1.13.0",
+    "commander": "^12.1.0",
+    "hono": "^4.6.0"
+  }
+}
