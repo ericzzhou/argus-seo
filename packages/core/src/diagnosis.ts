@@ -212,18 +212,23 @@ function num(v: unknown, fallback = 0): number {
 
 const LEVEL_ORDER: Record<IssueLevel, number> = { error: 0, warn: 1, advice: 2 };
 
-function selfCanonical(page: CrawliePage): boolean {
-  if (!page.canonical || !page.url) return false;
+function normalizeUrlForCompare(u: URL): string {
+  const copy = new URL(u.toString());
+  copy.hash = "";
+  return copy.origin + copy.pathname.replace(/\/$/, "") + copy.search;
+}
+
+function sameUrl(a: string, b: string): boolean {
   try {
-    const c = new URL(page.canonical);
-    const u = new URL(page.url);
-    c.hash = "";
-    u.hash = "";
-    const norm = (x: URL) => x.origin + x.pathname.replace(/\/$/, "") + x.search;
-    return norm(c) === norm(u);
+    return normalizeUrlForCompare(new URL(a)) === normalizeUrlForCompare(new URL(b));
   } catch {
     return false;
   }
+}
+
+function selfCanonical(page: CrawliePage): boolean {
+  if (!page.canonical || !page.url) return false;
+  return sameUrl(page.canonical, page.url);
 }
 
 function diagnosePage(
@@ -251,6 +256,24 @@ function diagnosePage(
 
   const out: DiagnosisIssue[] = [];
   const consumed = new Set<string>();
+
+  // 带 URL 参数的非分页变种（track / utm / display banner 参数等）canonical 指向去掉参数后的干净 URL，属于正确处理
+  const parsedUrl = (() => {
+    try {
+      return new URL(url);
+    } catch {
+      return null;
+    }
+  })();
+  const hasQuery = Boolean(parsedUrl && [...parsedUrl.searchParams.keys()].length > 0);
+  const isPagedUrl = Boolean(parsedUrl?.searchParams.has("page"));
+  const cleanVariantUrl = parsedUrl ? parsedUrl.origin + parsedUrl.pathname : url;
+  const canonicalIsCleanVariant =
+    Boolean(page.canonical) && hasQuery && !isPagedUrl && sameUrl(page.canonical as string, cleanVariantUrl);
+  if (canonicalIsCleanVariant) {
+    consumed.add("canonicalised");
+    consumed.add("canonical-cross-host");
+  }
 
   const noindex = /noindex/i.test(page.metaRobots ?? "");
   const soft404 =
@@ -357,7 +380,8 @@ function diagnosePage(
   const descLen = textLen(page.metaDescription);
   if (descLen > 0 && descLen <= 160) passed.push(`Meta Description 正常（${descLen} 字符）`);
   if ((page.h1?.length ?? 0) === 1) passed.push("唯一可见 H1");
-  if (selfCanonical(page)) passed.push("canonical 自引用");
+  if (canonicalIsCleanVariant) passed.push("canonical 指向干净 URL（已去掉 URL 参数）");
+  else if (selfCanonical(page)) passed.push("canonical 自引用");
   if (!noindex) passed.push("meta robots 未设 noindex");
   if ((page.wordCount ?? 0) > 100) passed.push(`SSR 正文（${page.wordCount} 词）`);
   if ((page.invalidJsonld ?? 0) === 0) passed.push("JSON-LD 可解析");

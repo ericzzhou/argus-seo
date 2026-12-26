@@ -22,7 +22,7 @@ const TRACKING_KEYS = new Set([
   "set_sorts",
 ]);
 
-function isTrackingKey(key: string): boolean {
+export function isTrackingParam(key: string): boolean {
   const k = key.toLowerCase();
   return k.startsWith("utm_") || TRACKING_KEYS.has(k);
 }
@@ -166,7 +166,7 @@ function checkBlocks(blocks: ParsedBlock[]): DiagnosisIssue[] {
         if (!/^https?:\/\//i.test(v)) return;
         try {
           const u = new URL(v);
-          const params = [...new Set([...u.searchParams.keys()])].filter(isTrackingKey);
+          const params = [...new Set([...u.searchParams.keys()])].filter(isTrackingParam);
           if (params.length === 0) return;
           const dedupe = `${path}|${v}`;
           if (seenUrl.has(dedupe)) return;
