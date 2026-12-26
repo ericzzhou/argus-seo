@@ -158,7 +158,7 @@ GH_TOKEN=... npm run desktop:publish
 
 ### macOS 签名与公证
 
-需要 Apple Developer Program 账号（$99/年）申请 **Developer ID Application** 证书；没有证书时构建仍然成功，但 macOS 首次打开需右键 → 打开，且自动更新不可用。
+需要 Apple Developer Program 账号（$99/年）申请 **Developer ID Application** 证书；没有证书时构建仍然成功，但从浏览器下载后首次打开会被 Gatekeeper 提示「已损坏，无法打开」，需在终端执行 `xattr -cr /Applications/Argus.app` 清除隔离属性（右键 → 打开在较新 macOS 上不适用），且自动覆盖更新不可用。
 
 1. 生成 CSR：钥匙串访问 → 证书助理 → 从证书颁发机构请求证书… → 选「存储到磁盘」
 2. 申请证书：登录 [developer.apple.com](https://developer.apple.com/account) → Certificates → + → **Developer ID Application** → 上传 CSR → 下载 `.cer` 并双击导入钥匙串
@@ -189,7 +189,7 @@ npm run desktop:dist
 - 发新版本步骤：改根 `package.json` 的 `version` → 重新打包 → 在 GitHub 创建 Release，把 `Argus-<version>-<arch>.zip`、`.dmg`、`latest-mac.yml` 作为 Release assets 上传（或直接用 `npm run desktop:publish` 自动上传）
 - **macOS 注意**：
   - 有 Developer ID 签名时使用 `electron-updater`（Squirrel）自动下载并重启更新
-  - 未签名（没有 Apple Developer Program 账号）时，macOS 自动切到兜底更新：查 GitHub 最新 Release → 下载 dmg 到「下载」目录 → 弹窗/横幅提示「打开安装包」，用户把 Argus 拖进「应用程序」覆盖即可；首次打开未签名应用需右键 → 打开
+  - 未签名（没有 Apple Developer Program 账号）时，macOS 自动切到兜底更新：查 GitHub 最新 Release → 下载 dmg 到「下载」目录 → 弹窗/横幅提示「打开安装包」，用户把 Argus 拖进「应用程序」覆盖即可；首次打开未签名应用若提示「已损坏」，执行 `xattr -cr /Applications/Argus.app`（从 App 内更新的 dmg 由程序直接下载，通常不带隔离属性）
 - **仓库必须 Public**：客户端检查更新走 GitHub Releases API / 下载 Release 资产，私有仓库未授权会返回 404；`ericzzhou/argus-seo` 已公开
 - Windows/Linux 的 electron-builder 配置已写好（`win` / `linux` target），需在对应平台打包
 
