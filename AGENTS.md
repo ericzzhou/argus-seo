@@ -75,7 +75,7 @@ The React UI (`web/src/`) is built with Mantine 9 (`@mantine/core`, `@tabler/ico
 - `desktop/preload.cjs` exposes `window.argusUpdater` (`getStatus`, `getVersion`, `onStatus`, `check`, `install`); the web UI (`web/src/components/UpdateBanner.tsx`, SettingsView) subscribes to it. Browser mode has no `window.argusUpdater`.
 - Packaged app: resources contain `web/` (web/dist) and `bin/crawlie` (vendored by `desktop/build.mjs`); reports/raw JSON live under `app.getPath("userData")`. Dev mode uses repo `web/dist` and `out/`.
 - In Electron, `ssrRenderer` uses a hidden BrowserWindow to measure rendered word count, so `ego-browser` is not needed on end-user machines.
-- Commands: `npm run desktop:dev`, `npm run desktop:dist` (electron-builder → `desktop/release/`), `npm run desktop:publish` (needs `GH_TOKEN`). Root `package.json` holds the `build` (electron-builder) config and `main: desktop/dist/main.cjs`. Auto-update on macOS needs code signing.
+- Commands: `npm run desktop:dev`, `npm run desktop:dist` (electron-builder → `desktop/release/`), `npm run desktop:publish` (needs `GH_TOKEN`). Root `package.json` holds the `build` (electron-builder) config and `main: desktop/dist/main.cjs`. Auto-update on macOS needs code signing. Release notes on GitHub Releases are generated automatically by the workflow from commits since the previous tag (`git log prevTag..newTag`); tag `vX.Y.Z` must match `package.json` version.
 
 ## Conventions
 
