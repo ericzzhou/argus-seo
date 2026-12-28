@@ -17,6 +17,7 @@ import { startServer } from "./server.js";
 
 interface CommonOptions {
   probeBots?: boolean;
+  userAgent?: string;
   crawlieBin?: string;
   crawlieRaw?: string;
   outDir?: string;
@@ -85,6 +86,7 @@ async function fetchSitemap(url: string, depth = 0): Promise<string[]> {
 function addCommonOptions(cmd: Command): Command {
   return cmd
     .option("--probe-bots", "传给 crawlie 做 AI 爬虫 UA 探测")
+    .option("--user-agent <ua>", "自定义页面检查 User-Agent（默认 crawlie (+https://crawlie.dev)）")
     .option("--crawlie-bin <path>", "自定义 crawlie 二进制路径")
     .option("--crawlie-raw <path>", "保存 crawlie 原始 JSON 的路径；指定 --out-dir 时默认写入 <out-dir>/_crawlie_raw.json")
     .option("--out-dir <dir>", "写入 report.md / report.csv / report.json 的目录")
@@ -96,6 +98,7 @@ function toDiagnoseOptions(opts: CommonOptions) {
   return {
     crawlieBin: opts.crawlieBin,
     probeBots: Boolean(opts.probeBots),
+    userAgent: opts.userAgent,
     crawlieRawPath: crawlieRawPath(opts),
   };
 }
@@ -133,6 +136,7 @@ addCommonOptions(
       const report = await diagnoseCrawl(url, {
         crawlieBin: opts.crawlieBin,
         probeBots: Boolean(opts.probeBots),
+        userAgent: opts.userAgent,
         crawlieRawPath: crawlieRawPath(opts),
         maxPages: parseInt(opts.maxPages ?? "50", 10),
         maxDepth: parseInt(opts.maxDepth ?? "4", 10),

@@ -1,5 +1,8 @@
+export const DEFAULT_USER_AGENT = "crawlie (+https://crawlie.dev)";
+
 export interface ArgusSettings {
   probeBots: boolean;
+  userAgent: string;
   maxPages: number;
   maxDepth: number;
   render: boolean;
@@ -8,6 +11,7 @@ export interface ArgusSettings {
 
 export const DEFAULT_SETTINGS: ArgusSettings = {
   probeBots: false,
+  userAgent: DEFAULT_USER_AGENT,
   maxPages: 50,
   maxDepth: 4,
   render: false,

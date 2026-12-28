@@ -19,7 +19,7 @@ import {
 } from "@mantine/core";
 import { IconAdjustmentsHorizontal, IconArrowRight, IconChevronDown } from "@tabler/icons-react";
 import type { RunPayload } from "../types";
-import { getSettings } from "../settings";
+import { DEFAULT_USER_AGENT, getSettings } from "../settings";
 
 type Mode = "page" | "list" | "crawl";
 
@@ -44,6 +44,7 @@ export function StartView({ onStart, initial }: { onStart: (p: RunPayload) => vo
   const [url, setUrl] = useState(initial?.urls[0] ?? "");
   const [list, setList] = useState(initial && initial.urls.length > 1 ? initial.urls.join("\n") : "");
   const [probeBots, setProbeBots] = useState(initial?.probeBots ?? settings.probeBots);
+  const [userAgent, setUserAgent] = useState(initial?.userAgent ?? settings.userAgent ?? DEFAULT_USER_AGENT);
   const [maxPages, setMaxPages] = useState(initial?.maxPages ?? settings.maxPages);
   const [maxDepth, setMaxDepth] = useState(initial?.maxDepth ?? settings.maxDepth);
   const [render, setRender] = useState(initial?.render ?? settings.render);
@@ -68,7 +69,7 @@ export function StartView({ onStart, initial }: { onStart: (p: RunPayload) => vo
         return;
       }
       setError(null);
-      onStart({ urls: [...new Set(urls)], mode: "audit", probeBots });
+      onStart({ urls: [...new Set(urls)], mode: "audit", probeBots, userAgent });
       return;
     }
     const u = normalize(url);
@@ -78,9 +79,9 @@ export function StartView({ onStart, initial }: { onStart: (p: RunPayload) => vo
     }
     setError(null);
     if (mode === "crawl") {
-      onStart({ urls: [u], mode: "crawl", probeBots, maxPages, maxDepth, render, checkExternal });
+      onStart({ urls: [u], mode: "crawl", probeBots, userAgent, maxPages, maxDepth, render, checkExternal });
     } else {
-      onStart({ urls: [u], mode: "audit", probeBots });
+      onStart({ urls: [u], mode: "audit", probeBots, userAgent });
     }
   }
 
@@ -154,6 +155,14 @@ export function StartView({ onStart, initial }: { onStart: (p: RunPayload) => vo
 
             <Collapse expanded={advanced}>
               <Stack gap="sm" mt="sm">
+                <TextInput
+                  label="User-Agent"
+                  description={`页面检查使用的 UA；默认 ${DEFAULT_USER_AGENT}`}
+                  value={userAgent}
+                  onChange={(e) => setUserAgent(e.currentTarget.value)}
+                  placeholder={DEFAULT_USER_AGENT}
+                  styles={{ input: MONO_INPUT }}
+                />
                 <Switch
                   checked={probeBots}
                   onChange={(e) => setProbeBots(e.currentTarget.checked)}

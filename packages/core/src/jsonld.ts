@@ -211,13 +211,13 @@ function checkBlocks(blocks: ParsedBlock[]): DiagnosisIssue[] {
   return issues;
 }
 
-export async function checkPageJsonLd(url: string): Promise<JsonLdCheckResult> {
+export async function checkPageJsonLd(url: string, userAgent?: string): Promise<JsonLdCheckResult> {
   let html: string;
   try {
     const res = await fetch(url, {
       method: "GET",
       redirect: "follow",
-      headers: { "user-agent": RAW_UA, accept: "text/html,*/*" },
+      headers: { "user-agent": userAgent?.trim() || RAW_UA, accept: "text/html,*/*" },
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return { checked: false, issues: [] };

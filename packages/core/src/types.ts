@@ -91,6 +91,7 @@ export interface CrawlieRaw {
 export interface DiagnoseOptions {
   crawlieBin?: string;
   probeBots?: boolean;
+  userAgent?: string;
   crawlieRawPath?: string;
   ssrRenderer?: (url: string) => Promise<number | null>;
 }
@@ -98,6 +99,7 @@ export interface DiagnoseOptions {
 export interface CrawlOptions {
   crawlieBin?: string;
   probeBots?: boolean;
+  userAgent?: string;
   crawlieRawPath?: string;
   ssrRenderer?: (url: string) => Promise<number | null>;
   maxPages?: number;

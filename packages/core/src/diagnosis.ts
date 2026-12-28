@@ -1,7 +1,7 @@
 // 诊断层：读取 crawlie 的 JSON 输出，生成中文、结论先行的 SEO 诊断报告。
 // crawlie 负责采集与通用规则；这里负责过滤噪音、翻译、按根因合并。
 
-import { runCrawlie, runCrawlieCrawl } from "./crawlie.js";
+import { normalizeUserAgent, runCrawlie, runCrawlieCrawl } from "./crawlie.js";
 import { checkPageJsonLd, type JsonLdCheckResult } from "./jsonld.js";
 import { checkPageSsr, type SsrCheckResult } from "./ssr.js";
 import type {
@@ -189,12 +189,12 @@ function brokenTarget(detail: string): string | null {
   return target || null;
 }
 
-async function verifyUrl(url: string): Promise<number> {
+async function verifyUrl(url: string, userAgent?: string): Promise<number> {
   try {
     const res = await fetch(url, {
       method: "GET",
       redirect: "follow",
-      headers: { "user-agent": BROKEN_UA, accept: "text/html,*/*" },
+      headers: { "user-agent": userAgent || BROKEN_UA, accept: "text/html,*/*" },
       signal: AbortSignal.timeout(12_000),
     });
     return res.status;
@@ -576,8 +576,13 @@ function diagnosePage(
 
 export async function buildDiagnosis(
   raw: CrawlieRaw,
-  options: { crawlieRawPath?: string; ssrRenderer?: (url: string) => Promise<number | null> } = {},
+  options: {
+    crawlieRawPath?: string;
+    userAgent?: string;
+    ssrRenderer?: (url: string) => Promise<number | null>;
+  } = {},
 ): Promise<DiagnosisReport> {
+  const ua = normalizeUserAgent(options.userAgent);
   const pages = raw.pages ?? [];
   const allIssues = raw.issues ?? [];
 
@@ -595,7 +600,7 @@ export async function buildDiagnosis(
   const ssrPages = pages.filter((p) => p.status === 200 && Boolean(p.url));
   await Promise.all([
     ...brokenTargets.map(async (target) => {
-      targetStatus.set(target, await verifyUrl(target));
+      targetStatus.set(target, await verifyUrl(target, ua));
     }),
     ...pages.map(async (p) => {
       const url = p.url ?? "";
@@ -603,7 +608,7 @@ export async function buildDiagnosis(
       const hasSchema =
         (Array.isArray(p.schemaTypes) && p.schemaTypes.length > 0) || num(p.invalidJsonld) > 0;
       if (!hasSchema) return;
-      jsonLdResults.set(url, await checkPageJsonLd(url));
+      jsonLdResults.set(url, await checkPageJsonLd(url, ua));
     }),
     runWithConcurrency(ssrPages, 2, async (p) => {
       const url = p.url ?? "";
@@ -640,6 +645,7 @@ export async function diagnoseUrls(urls: string[], options: DiagnoseOptions = {}
   const crawlie = await runCrawlie(urls, {
     bin: options.crawlieBin,
     probeBots: options.probeBots,
+    userAgent: options.userAgent,
     savePath: options.crawlieRawPath,
   });
   if (!crawlie) {
@@ -647,6 +653,7 @@ export async function diagnoseUrls(urls: string[], options: DiagnoseOptions = {}
   }
   return buildDiagnosis((crawlie.raw ?? {}) as CrawlieRaw, {
     crawlieRawPath: crawlie.rawPath,
+    userAgent: options.userAgent,
     ssrRenderer: options.ssrRenderer,
   });
 }
@@ -657,6 +664,7 @@ export async function diagnoseCrawl(url: string, options: CrawlOptions = {}): Pr
   const crawlie = await runCrawlieCrawl(url, {
     bin: options.crawlieBin,
     probeBots: options.probeBots,
+    userAgent: options.userAgent,
     savePath: options.crawlieRawPath,
     maxPages: options.maxPages,
     maxDepth: options.maxDepth,
@@ -670,6 +678,7 @@ export async function diagnoseCrawl(url: string, options: CrawlOptions = {}): Pr
   }
   return buildDiagnosis((crawlie.raw ?? {}) as CrawlieRaw, {
     crawlieRawPath: crawlie.rawPath,
+    userAgent: options.userAgent,
     ssrRenderer: options.ssrRenderer,
   });
 }

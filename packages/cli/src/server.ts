@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import {
+  CRAWLIE_DEFAULT_USER_AGENT,
   diagnoseCrawl,
   diagnoseUrls,
   diagnosisToCsv,
@@ -84,7 +85,9 @@ export function createApp(config: ServerConfig = {}): Hono {
   const app = new Hono();
   const store = new ReportStore(reportsDir);
 
-  app.get("/api/health", (c) => c.json({ ok: true, name: "argus", version }));
+  app.get("/api/health", (c) =>
+    c.json({ ok: true, name: "argus", version, defaultUserAgent: CRAWLIE_DEFAULT_USER_AGENT }),
+  );
 
   app.get("/api/rules", (c) => c.json(RULE_POLICY));
 
@@ -108,12 +111,14 @@ export function createApp(config: ServerConfig = {}): Hono {
 
     try {
       const probeBots = Boolean(body.probeBots);
+      const userAgent = typeof body.userAgent === "string" ? body.userAgent.trim() : undefined;
       const prefix = mode === "crawl" ? "crawl-" : "";
       const crawlieRawPath = path.join(crawlieOutDir, `${prefix}${slugOf(urls[0])}-${Date.now()}.json`);
       let report: DiagnosisReport;
       if (mode === "crawl") {
         report = await diagnoseCrawl(urls[0], {
           probeBots,
+          userAgent,
           crawlieRawPath,
           crawlieBin,
           ssrRenderer,
@@ -124,7 +129,7 @@ export function createApp(config: ServerConfig = {}): Hono {
           useSitemap: false,
         });
       } else {
-        report = await diagnoseUrls(urls, { probeBots, crawlieRawPath, crawlieBin, ssrRenderer });
+        report = await diagnoseUrls(urls, { probeBots, userAgent, crawlieRawPath, crawlieBin, ssrRenderer });
       }
       const saved = store.save(report);
       const meta = reportMeta(saved);

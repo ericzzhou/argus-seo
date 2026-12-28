@@ -8,11 +8,12 @@ import {
   Stack,
   Switch,
   Text,
+  TextInput,
   useMantineColorScheme,
 } from "@mantine/core";
 import { IconRefresh } from "@tabler/icons-react";
 import { getHealth } from "../api";
-import { getSettings, saveSettings, type ArgusSettings } from "../settings";
+import { DEFAULT_USER_AGENT, getSettings, saveSettings, type ArgusSettings } from "../settings";
 import type { UpdaterStatus } from "../updater";
 
 function describeStatus(s: UpdaterStatus | null): string {
@@ -109,6 +110,14 @@ export function SettingsView() {
             默认检查选项
           </Text>
           <Stack gap="sm">
+            <TextInput
+              label="页面检查 User-Agent"
+              description={`主抓取默认 ${DEFAULT_USER_AGENT}；设置自定义 UA 后，页面抓取、失效链接复核与 JSON-LD 抓取统一使用该 UA`}
+              value={settings.userAgent}
+              onChange={(e) => patch({ userAgent: e.currentTarget.value })}
+              placeholder={DEFAULT_USER_AGENT}
+              styles={{ input: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" } }}
+            />
             <Switch
               checked={settings.probeBots}
               onChange={(e) => patch({ probeBots: e.currentTarget.checked })}

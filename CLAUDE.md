@@ -37,7 +37,7 @@ Prerequisites: Node.js 20+, and `crawlie` (invoked with `npx -y crawlie audit`; 
 
 `diagnoseUrls(urls, options)` in `packages/core/src/diagnosis.ts`:
 
-1. `runCrawlie` (`crawlie.ts`) — runs `npx -y crawlie audit <urls...> --format json -o <tmp> -q [--probe-bots]`. Saves raw JSON to `crawlieRawPath` when provided. CLI `--out-dir` defaults to `<out-dir>/_crawlie_raw.json`; server saves to `out/crawlie/<slug>-<timestamp>.json`.
+1. `runCrawlie` (`crawlie.ts`) — runs `npx -y crawlie audit <urls...> --format json -o <tmp> -q [--probe-bots]`. Saves raw JSON to `crawlieRawPath` when provided. CLI `--out-dir` defaults to `<out-dir>/_crawlie_raw.json`; server saves to `out/crawlie/<slug>-<timestamp>.json`. Custom `userAgent` (default `crawlie (+https://crawlie.dev)`, normalized away) switches audit to per-URL `crawlie crawl --max-pages 1 --max-depth 0 --no-sitemap --config <tmp crawlie.toml with [crawl] user_agent>` and crawl to `--config`; `buildDiagnosis` also applies it to broken-link re-checks and JSON-LD fetches. Exposed as CLI `--user-agent`, server body `userAgent`, and Web settings / advanced options.
 2. `buildDiagnosis` — converts `pages` + `issues` into `DiagnosisReport`:
    - Muted rules (`MUTED_RULES`, plus `a11y-*`) are counted in `muted` and hidden from the main report.
    - `broken-link` targets are re-requested with a browser UA; only 404/410/5xx count as real broken links; unconfirmed failures fold into `broken-link(unconfirmed)`.

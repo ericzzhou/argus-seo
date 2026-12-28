@@ -98,6 +98,7 @@ export interface RunPayload {
   urls: string[];
   mode: "audit" | "crawl";
   probeBots?: boolean;
+  userAgent?: string;
   maxPages?: number;
   maxDepth?: number;
   render?: boolean;

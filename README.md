@@ -31,6 +31,8 @@ npm install
 
 需要 Node.js 20+。`crawlie` 默认通过 `npx -y crawlie` 调用；也可用 `--crawlie-bin` 指定本地二进制。正文 SSR 检查使用本机 `ego-browser`（ego lite），未安装时该检查自动跳过。
 
+页面检查默认 UA 为 `crawlie (+https://crawlie.dev)`；CLI 用 `--user-agent`、Web 在「设置」或「高级选项」里修改。设置自定义 UA 后，主抓取、失效链接复核和 JSON-LD 抓取统一使用该 UA（单页/列表模式通过 `crawlie crawl --max-pages 1 --no-sitemap --config` 模拟单页检查以传入 UA）。
+
 ## 开发 / 启动
 
 ```bash
@@ -103,14 +105,14 @@ crawlie 的 157 条规则可以用 `crawlie explain` 查看。
 界面参考 crawlie 桌面 App 的结构，全中文：
 
 - 左侧栏：新建检查 / 历史报告 / 设置（可收起）
-- 新建检查：单页 / URL 列表 / 整站爬取三种模式；高级选项（AI 爬虫探测；整站模式下有最大页面数、最大深度、渲染 JS、检查外链）
+- 新建检查：单页 / URL 列表 / 整站爬取三种模式；高级选项（User-Agent、AI 爬虫探测；整站模式下有最大页面数、最大深度、渲染 JS、检查外链）
 - 结果页：概览 / 问题 / 页面 三个 Tab
   - 概览：结论统计、需要关注的问题（按根因合并）、逐页结论
   - 问题：按级别筛选 + 搜索，按问题聚合，展示证据和修法
   - 页面：页面表 + 单页详情（Title / Meta / H1 / canonical / robots / 字数 / 结构化数据 / 问题 / 已通过 / 折叠提示）
   - 支持导出 MD / CSV / JSON
 - 历史报告：每次诊断自动保存到 `out/reports/`，可回看、删除、选两份对比（已修复 / 新增 / 未变）
-- 设置：深色模式、默认检查选项（保存在浏览器 localStorage）
+- 设置：深色模式、默认检查选项（User-Agent、AI 爬虫探测、整站默认参数，保存在浏览器 localStorage）
 
 ```bash
 npm run build:web

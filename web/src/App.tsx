@@ -98,6 +98,7 @@ export default function App() {
         urls,
         mode: "audit",
         probeBots: lastPayload?.probeBots,
+        userAgent: lastPayload?.userAgent,
       });
     }
     setPhase({ name: "start" });
