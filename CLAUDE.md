@@ -42,6 +42,7 @@ Prerequisites: Node.js 20+, and `crawlie` (invoked with `npx -y crawlie audit`; 
    - Muted rules (`MUTED_RULES`, plus `a11y-*`) are counted in `muted` and hidden from the main report.
    - `broken-link` targets are re-requested with a browser UA; only 404/410/5xx count as real broken links; unconfirmed failures fold into `broken-link(unconfirmed)`.
    - Soft 404 detection (200 + noindex + canonicalised + no H1 or very short title) absorbs `h1-missing` / `noindex` / `canonicalised` / `noindex-canonical-conflict` / `title-too-short` into one issue.
+   - Canonical / meta robots rule: canonical uses a query-param whitelist keeping only `page` (when `page>=2`); all tracking, filter, and sort params are stripped, and pages without `page` or with `page=1` point to the clean base URL. Any canonical that does not match this expected URL gets a WARN「canonical 不符合参数白名单」. Site-wide no noindex: any `noindex` gets a WARN「页面设置了 noindex」.
    - `schema-missing-recommended` is aggregated by type/detail into one advice issue.
    - Remaining rules are grouped per rule and mapped to Chinese via `RULE_ZH` (fallback: crawlie English title).
    - `passed` and `verdict` / `verdictLevel` (`error` | `warn` | `advice` | `pass`) are computed from crawlie page fields.
