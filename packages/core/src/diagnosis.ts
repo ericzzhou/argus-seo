@@ -100,7 +100,10 @@ export const RULE_ZH: Record<string, { title: string; fix: string }> = {
   "render-h1-modified": { title: "H1 被 JavaScript 修改", fix: "H1 保持服务端直出且不被 JS 改写" },
   noindex: { title: "页面标记了 noindex", fix: "确认是否预期；需要被收录的页面应去掉 noindex" },
   nofollow: { title: "页面标记了 nofollow", fix: "确认是否预期" },
-  "noindex-canonical-conflict": { title: "noindex 与 canonical 同时存在", fix: "noindex 页面不要再输出 canonical；无效页面建议直接返回 404" },
+  "noindex-canonical-conflict": {
+    title: "noindex 与 canonical 同时存在",
+    fix: "noindex 页上的 canonical 会被忽略，两者并存只是冗余，保留其一即可；只有内容为空壳的无效页才应返回 404/410",
+  },
   "x-robots-noindex": { title: "响应头 X-Robots-Tag 含 noindex", fix: "确认是否预期" },
   "robots-none": { title: "meta robots=none", fix: "确认是否预期" },
   "blocked-by-robots": { title: "被 robots.txt 屏蔽", fix: "确认 robots.txt 是否误屏蔽" },
@@ -233,6 +236,47 @@ function selfCanonical(page: CrawliePage): boolean {
   return sameUrl(page.canonical, page.url);
 }
 
+/**
+ * 判断 canonical 是否只是当前 URL 去掉部分查询参数后的干净版本：
+ * 同 origin / path，canonical 的查询参数是当前 URL 查询参数的多重子集，
+ * 且 page 参数必须原样保留（唯一例外：page=1 是默认值，允许 canonical 去掉它回基础页；
+ * 避免把第 2 页 canonical 到第 1 页误判为去参）。
+ * 返回被去掉的参数名列表；不是干净版本时返回 null。
+ */
+function cleanVariantRemovedParams(url: string, canonical: string | null | undefined): string[] | null {
+  if (!canonical) return null;
+  let cur: URL;
+  let can: URL;
+  try {
+    cur = new URL(url);
+    can = new URL(canonical);
+  } catch {
+    return null;
+  }
+  const base = (u: URL) => u.origin + u.pathname.replace(/\/$/, "");
+  if (base(cur) !== base(can)) return null;
+  const curPage = cur.searchParams.get("page");
+  const canPage = can.searchParams.get("page");
+  if (curPage !== canPage && !(curPage === "1" && canPage === null)) return null;
+  const pool = new Map<string, { name: string; count: number }>();
+  for (const [k, v] of cur.searchParams) {
+    const key = JSON.stringify([k, v]);
+    const entry = pool.get(key) ?? { name: k, count: 0 };
+    entry.count += 1;
+    pool.set(key, entry);
+  }
+  for (const [k, v] of can.searchParams) {
+    const entry = pool.get(JSON.stringify([k, v]));
+    if (!entry || entry.count <= 0) return null;
+    entry.count -= 1;
+  }
+  const removed: string[] = [];
+  for (const entry of pool.values()) {
+    for (let i = 0; i < entry.count; i++) removed.push(entry.name);
+  }
+  return removed.length > 0 ? removed : null;
+}
+
 function diagnosePage(
   page: CrawliePage,
   allIssues: CrawlieIssue[],
@@ -288,19 +332,9 @@ function diagnosePage(
     out.push({ level: "warn", title: "重定向链", evidence, fix });
   }
 
-  // 带 URL 参数的非分页变种（track / utm / display banner 参数等）canonical 指向去掉参数后的干净 URL，属于正确处理
-  const parsedUrl = (() => {
-    try {
-      return new URL(url);
-    } catch {
-      return null;
-    }
-  })();
-  const hasQuery = Boolean(parsedUrl && [...parsedUrl.searchParams.keys()].length > 0);
-  const isPagedUrl = Boolean(parsedUrl?.searchParams.has("page"));
-  const cleanVariantUrl = parsedUrl ? parsedUrl.origin + parsedUrl.pathname : url;
-  const canonicalIsCleanVariant =
-    Boolean(page.canonical) && hasQuery && !isPagedUrl && sameUrl(page.canonical as string, cleanVariantUrl);
+  // 带筛选/跟踪参数的变种（utm / track / sellers 等）canonical 指向去掉参数后的干净 URL，属于正确处理
+  const removedParams = cleanVariantRemovedParams(url, page.canonical);
+  const canonicalIsCleanVariant = removedParams !== null;
   if (canonicalIsCleanVariant) {
     consumed.add("canonicalised");
     consumed.add("canonical-cross-host");
@@ -312,6 +346,13 @@ function diagnosePage(
     noindex &&
     Boolean(page.canonicalized) &&
     ((page.h1?.length ?? 0) === 0 || textLen(page.title) <= 10);
+
+  // 筛选/参数变种页 noindex, follow + canonical 到干净页：变种不参与收录、权重归并到干净页，属于正确处理
+  const variantNoindex = !soft404 && canonicalIsCleanVariant && noindex;
+  if (variantNoindex) {
+    consumed.add("noindex");
+    consumed.add("noindex-canonical-conflict");
+  }
 
   if (soft404) {
     for (const r of ["h1-missing", "noindex", "canonicalised", "noindex-canonical-conflict", "title-too-short"]) {
@@ -440,8 +481,17 @@ function diagnosePage(
   const descLen = textLen(page.metaDescription);
   if (descLen > 0 && descLen <= 160) passed.push(`Meta Description 正常（${descLen} 字符）`);
   if ((page.h1?.length ?? 0) === 1) passed.push("唯一可见 H1");
-  if (canonicalIsCleanVariant) passed.push("canonical 指向干净 URL（已去掉 URL 参数）");
-  else if (selfCanonical(page)) passed.push("canonical 自引用");
+  if (variantNoindex) {
+    const removedText = [...new Set(removedParams ?? [])].join("、");
+    passed.push(
+      `参数变种页已 noindex, follow 并 canonical 到干净页 ${page.canonical}（已去掉参数 ${removedText}）`,
+    );
+  } else if (canonicalIsCleanVariant) {
+    const removedText = [...new Set(removedParams ?? [])].join("、");
+    passed.push(`canonical 指向干净 URL（已去掉参数 ${removedText}）`);
+  } else if (selfCanonical(page)) {
+    passed.push("canonical 自引用");
+  }
   if (!noindex) passed.push("meta robots 未设 noindex");
   if (ssr?.checked) {
     if (!ssr.issue) {
