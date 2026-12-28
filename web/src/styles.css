@@ -15,3 +15,11 @@ body {
   border-color: var(--mantine-primary-color-filled);
   box-shadow: var(--mantine-shadow-sm);
 }
+
+.clickable-row {
+  cursor: pointer;
+}
+
+.clickable-row:hover {
+  background: var(--mantine-color-default-hover);
+}
