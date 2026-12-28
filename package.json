@@ -36,6 +36,7 @@
   "build": {
     "appId": "com.ericzzhou.argus",
     "productName": "Argus",
+    "electronLanguages": ["zh-CN", "en-US"],
     "directories": {
       "output": "desktop/release",
       "buildResources": "desktop/resources"
