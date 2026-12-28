@@ -83,6 +83,7 @@ CLI 支持 `--fail-on error|warn` 用于 CI。
 - **折叠不展示**：安全响应头、图片 alt/尺寸、通用 GEO/Agent 建议、可读性、性能提示、URL 细节等，列表见 `MUTED_RULES`
 - **外链复核**：`broken-link` 二次请求，只把确认 404/410/5xx 的报出来；抓取失败按网络/反爬忽略
 - **软 404 合并**：`noindex` + canonical 指向别处 + 无 H1 / Title 极短 → 一条「疑似软 404」
+- **参数变种页**：canonical 去掉筛选/跟踪参数指向干净 URL 视为正确处理；带 `track` / `utm_*` 等跟踪参数但未设 `noindex, follow` 报警告；筛选变种页 `noindex, follow` + canonical 到干净页判为通过（`page=1` 可被去掉，`page>=2` 必须保留）
 - **结构化数据推荐字段**按类型合并为一条，不平铺 100+ 条
 - **JSON-LD 字段级检查**：对含 JSON-LD 的页面额外抓一次原始 HTML，检查「图片/logo 不是绝对 https 地址」「URL 带 `track` / `utm_*` / `sort` 等参数」「独立 block 缺 `@context`」三类问题
 - **正文 SSR 检查**：用本机 ego-browser 渲染页面并等正文稳定，对比原始 HTML 与渲染后的正文词数；渲染后多 ≥150 词且 ≥1.5 倍判为「正文依赖 JavaScript 渲染」（阻断问题）

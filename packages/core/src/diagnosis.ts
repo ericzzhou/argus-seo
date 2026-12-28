@@ -2,7 +2,7 @@
 // crawlie 负责采集与通用规则；这里负责过滤噪音、翻译、按根因合并。
 
 import { runCrawlie, runCrawlieCrawl } from "./crawlie.js";
-import { checkPageJsonLd, type JsonLdCheckResult } from "./jsonld.js";
+import { checkPageJsonLd, isTrackingParam, type JsonLdCheckResult } from "./jsonld.js";
 import { checkPageSsr, type SsrCheckResult } from "./ssr.js";
 import type {
   CrawlieIssue,
@@ -371,6 +371,28 @@ function diagnosePage(
     });
   }
 
+  // 带跟踪参数（track / utm_* / gclid 等）的变种页应 noindex, follow，避免重复页被收录
+  const trackingParams = (() => {
+    try {
+      return [...new Set([...new URL(url).searchParams.keys()].filter((k) => isTrackingParam(k)))];
+    } catch {
+      return [];
+    }
+  })();
+  const missingTrackingNoindex = trackingParams.length > 0 && !noindex;
+  if (missingTrackingNoindex) {
+    out.push({
+      level: "warn",
+      title: "带跟踪参数的 URL 未设置 noindex",
+      evidence: [
+        `跟踪参数：${trackingParams.join("、")}`,
+        `meta robots：${page.metaRobots || "空"}`,
+        ...(page.canonical ? [`canonical：${page.canonical}`] : []),
+      ],
+      fix: `带跟踪参数的变种页应输出 meta robots="noindex, follow"，并 canonical 到去掉参数后的干净 URL`,
+    });
+  }
+
   const schemaRec = active.filter((i) => i.rule === "schema-missing-recommended");
   if (schemaRec.length > 0) {
     consumed.add("schema-missing-recommended");
@@ -492,7 +514,7 @@ function diagnosePage(
   } else if (selfCanonical(page)) {
     passed.push("canonical 自引用");
   }
-  if (!noindex) passed.push("meta robots 未设 noindex");
+  if (!noindex && !missingTrackingNoindex) passed.push("meta robots 未设 noindex");
   if (ssr?.checked) {
     if (!ssr.issue) {
       passed.push(`正文已 SSR（原始 HTML ${ssr.rawWords} 词 / 渲染后 ${ssr.renderedWords} 词）`);
