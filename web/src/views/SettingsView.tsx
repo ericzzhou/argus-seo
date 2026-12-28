@@ -11,6 +11,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { IconRefresh } from "@tabler/icons-react";
+import { getHealth } from "../api";
 import { getSettings, saveSettings, type ArgusSettings } from "../settings";
 import type { UpdaterStatus } from "../updater";
 
@@ -45,7 +46,17 @@ export function SettingsView() {
 
   useEffect(() => {
     const updater = typeof window !== "undefined" ? window.argusUpdater : undefined;
-    if (!updater) return;
+    if (!updater) {
+      let cancelled = false;
+      getHealth()
+        .then((h) => {
+          if (!cancelled && h.version) setAppVersion(h.version);
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
     let cancelled = false;
     updater
       .getStatus()
@@ -182,6 +193,11 @@ export function SettingsView() {
           <Text size="sm" c="dimmed" lh={1.65}>
             设置保存在当前浏览器本地；历史报告保存在本机，桌面端位于应用数据目录。
           </Text>
+          {appVersion && (
+            <Text size="sm" c="dimmed" mt={6}>
+              当前版本 v{appVersion}
+            </Text>
+          )}
         </Paper>
       </Stack>
     </Box>

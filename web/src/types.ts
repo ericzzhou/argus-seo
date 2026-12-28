@@ -36,6 +36,23 @@ export interface DiagnosisPage {
   rawIssueCount: number;
 }
 
+export interface BotProbe {
+  name: string;
+  operator?: string;
+  tier?: string;
+  robots?: string;
+  namedInRobots?: boolean;
+  disallowedPaths?: number;
+  edge?: string;
+  edgeStatus?: number;
+}
+
+export interface CrawlieAgent {
+  score?: number;
+  probed?: boolean;
+  bots?: BotProbe[];
+}
+
 export interface DiagnosisReport {
   id?: string;
   savedAt?: number;
@@ -43,7 +60,7 @@ export interface DiagnosisReport {
   pages: DiagnosisPage[];
   crawlieRawPath?: string;
   crawlieSummary?: unknown;
-  crawlieAgent?: unknown;
+  crawlieAgent?: CrawlieAgent;
 }
 
 export interface ReportMeta {

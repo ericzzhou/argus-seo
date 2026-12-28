@@ -619,7 +619,8 @@ export async function buildDiagnosis(
     }),
     crawlieRawPath: options.crawlieRawPath,
     crawlieSummary: raw.summary,
-    crawlieAgent: raw.agent,
+    // crawlie 始终会输出基于 robots.txt 的 agent 概况；只有开启 --probe-bots 做了边缘探测才写入报告
+    crawlieAgent: (raw.agent as { probed?: boolean } | undefined)?.probed ? raw.agent : undefined,
   };
 }
 

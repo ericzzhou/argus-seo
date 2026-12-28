@@ -128,6 +128,7 @@ async function createWindow() {
     reportsDir: paths.reportsDir,
     crawlieOutDir: paths.crawlieOutDir,
     crawlieBin: process.env.ARGUS_CRAWLIe_BIN || paths.crawlieBin,
+    version: app.getVersion(),
     ssrRenderer: renderWordsWithElectron,
   }) as unknown as { close: (cb?: (err?: Error) => void) => void };
   await waitForServer(port);

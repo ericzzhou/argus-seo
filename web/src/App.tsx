@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ActionIcon,
   AppShell,
@@ -8,7 +8,6 @@ import {
   NavLink,
   Stack,
   Text,
-  ThemeIcon,
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
@@ -35,6 +34,34 @@ type Phase =
   | { name: "reports" }
   | { name: "settings" }
   | { name: "error"; message: string };
+
+function CollapsedNavItem({
+  label,
+  active,
+  onClick,
+  children,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Group justify="center">
+      <Tooltip label={label} position="right">
+        <ActionIcon
+          variant={active ? "light" : "subtle"}
+          color="indigo"
+          size="lg"
+          onClick={onClick}
+          aria-label={label}
+        >
+          {children}
+        </ActionIcon>
+      </Tooltip>
+    </Group>
+  );
+}
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>({ name: "start" });
@@ -64,6 +91,18 @@ export default function App() {
     }
   }
 
+  function recheck(report: DiagnosisReport) {
+    const urls = report.pages.map((p) => p.url).filter(Boolean);
+    if (urls.length > 0) {
+      setLastPayload({
+        urls,
+        mode: "audit",
+        probeBots: lastPayload?.probeBots,
+      });
+    }
+    setPhase({ name: "start" });
+  }
+
   function toggleCollapsed() {
     setCollapsed((c) => {
       const next = !c;
@@ -81,14 +120,16 @@ export default function App() {
 
   return (
     <AppShell navbar={{ width: collapsed ? 64 : 220, breakpoint: "xs" }} padding={0}>
-      <AppShell.Navbar p="sm">
-        <UnstyledButton onClick={() => setPhase({ name: "start" })} mb="md" px="xs" py={6}>
+      <AppShell.Navbar p={collapsed ? "xs" : "sm"}>
+        <UnstyledButton
+          onClick={() => setPhase({ name: "start" })}
+          mb="md"
+          px={collapsed ? 0 : "xs"}
+          py={6}
+          w="100%"
+        >
           <Group gap={10} wrap="nowrap" justify={collapsed ? "center" : "flex-start"}>
-            <ThemeIcon size={32} radius="md" variant="gradient" gradient={{ from: "indigo", to: "cyan", deg: 135 }}>
-              <Text fw={800} size="sm" c="white">
-                A
-              </Text>
-            </ThemeIcon>
+            <img src="/logo.svg" alt="Argus" width={32} height={32} style={{ display: "block", flexShrink: 0 }} />
             {!collapsed && (
               <Text fw={700} size="lg" lts="-0.02em">
                 Argus
@@ -98,39 +139,66 @@ export default function App() {
         </UnstyledButton>
 
         <Stack gap={2} style={{ flex: 1 }}>
-          <NavLink
-            label={collapsed ? "" : "新建检查"}
-            leftSection={<IconSearch size={17} />}
-            active={inAudit}
-            onClick={() => setPhase({ name: "start" })}
-            variant="light"
-            color="indigo"
-            style={{ borderRadius: 8 }}
-            px={collapsed ? 0 : "xs"}
-          />
-          <NavLink
-            label={collapsed ? "" : "历史报告"}
-            leftSection={<IconHistory size={17} />}
-            active={phase.name === "reports"}
-            onClick={() => setPhase({ name: "reports" })}
-            variant="light"
-            color="indigo"
-            style={{ borderRadius: 8 }}
-            px={collapsed ? 0 : "xs"}
-          />
+          {collapsed ? (
+            <>
+              <CollapsedNavItem label="新建检查" active={inAudit} onClick={() => setPhase({ name: "start" })}>
+                <IconSearch size={17} />
+              </CollapsedNavItem>
+              <CollapsedNavItem
+                label="历史报告"
+                active={phase.name === "reports"}
+                onClick={() => setPhase({ name: "reports" })}
+              >
+                <IconHistory size={17} />
+              </CollapsedNavItem>
+            </>
+          ) : (
+            <>
+              <NavLink
+                label="新建检查"
+                leftSection={<IconSearch size={17} />}
+                active={inAudit}
+                onClick={() => setPhase({ name: "start" })}
+                variant="light"
+                color="indigo"
+                style={{ borderRadius: 8 }}
+                px="xs"
+              />
+              <NavLink
+                label="历史报告"
+                leftSection={<IconHistory size={17} />}
+                active={phase.name === "reports"}
+                onClick={() => setPhase({ name: "reports" })}
+                variant="light"
+                color="indigo"
+                style={{ borderRadius: 8 }}
+                px="xs"
+              />
+            </>
+          )}
         </Stack>
 
         <Stack gap={2}>
-          <NavLink
-            label={collapsed ? "" : "设置"}
-            leftSection={<IconSettings size={17} />}
-            active={phase.name === "settings"}
-            onClick={() => setPhase({ name: "settings" })}
-            variant="light"
-            color="indigo"
-            style={{ borderRadius: 8 }}
-            px={collapsed ? 0 : "xs"}
-          />
+          {collapsed ? (
+            <CollapsedNavItem
+              label="设置"
+              active={phase.name === "settings"}
+              onClick={() => setPhase({ name: "settings" })}
+            >
+              <IconSettings size={17} />
+            </CollapsedNavItem>
+          ) : (
+            <NavLink
+              label="设置"
+              leftSection={<IconSettings size={17} />}
+              active={phase.name === "settings"}
+              onClick={() => setPhase({ name: "settings" })}
+              variant="light"
+              color="indigo"
+              style={{ borderRadius: 8 }}
+              px="xs"
+            />
+          )}
           <Group justify="center" mt={4}>
             <Tooltip label={collapsed ? "展开侧栏" : "收起侧栏"} position="right">
               <ActionIcon variant="subtle" color="gray" onClick={toggleCollapsed} aria-label="收起侧栏">
@@ -149,7 +217,7 @@ export default function App() {
           {phase.name === "result" && (
             <ResultsView
               report={phase.report}
-              onRestart={() => setPhase({ name: "start" })}
+              onRestart={() => recheck(phase.report)}
               onReports={() => setPhase({ name: "reports" })}
             />
           )}

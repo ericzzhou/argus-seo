@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  Alert,
   Badge,
   Box,
   Button,
@@ -13,10 +14,11 @@ import {
   Tabs,
   Text,
   TextInput,
+  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import { IconDownload, IconHistory, IconRefresh, IconSearch } from "@tabler/icons-react";
-import type { DiagnosisPage, DiagnosisReport, IssueLevel } from "../types";
+import type { BotProbe, CrawlieAgent, DiagnosisPage, DiagnosisReport, IssueLevel } from "../types";
 import { exportUrl } from "../api";
 import { fmtTime, shortUrl } from "../format";
 
@@ -191,6 +193,8 @@ export function ResultsView({
               <StatCard label="已折叠提示" value={totals.folded} />
             </SimpleGrid>
 
+            {report.crawlieAgent && <AgentProbeSection agent={report.crawlieAgent} />}
+
             <Box>
               <Text fw={600} fz="md" mb="sm">
                 需要关注（{allIssues.length} 类）
@@ -352,6 +356,77 @@ export function ResultsView({
         </Tabs.Panel>
       </Tabs>
     </Stack>
+  );
+}
+
+
+const ROBOTS_ZH: Record<string, string> = { allowed: "允许", partial: "部分屏蔽", blocked: "屏蔽" };
+const EDGE_ZH: Record<string, string> = {
+  served: "放行",
+  blocked: "拦截",
+  refused: "拦截",
+  challenge: "拦截（挑战页）",
+  timeout: "超时",
+  unknown: "未知",
+};
+
+function botStatusText(b: BotProbe): string {
+  const parts = [
+    `robots.txt：${ROBOTS_ZH[b.robots ?? ""] ?? b.robots ?? "未知"}`,
+    b.edge ? `边缘探测：${EDGE_ZH[b.edge] ?? b.edge}${b.edgeStatus ? `（HTTP ${b.edgeStatus}）` : ""}` : "边缘探测：未探测",
+  ];
+  return `${b.name}${b.operator ? `（${b.operator}）` : ""}\n${parts.join("\n")}`;
+}
+
+function botColor(b: BotProbe): string {
+  if (b.robots === "blocked") return b.tier === "retrieval" ? "red" : "gray";
+  if (b.robots === "partial") return "orange";
+  if (b.edge && b.edge !== "served" && b.edge !== "unknown") return "red";
+  return "green";
+}
+
+function AgentProbeSection({ agent }: { agent: CrawlieAgent }) {
+  const bots = agent.bots ?? [];
+  const probed = Boolean(agent.probed) || bots.some((b) => Boolean(b.edge));
+  if (bots.length === 0 || !probed) return null;
+  const edgeBlocked = bots.filter((b) => b.edge && b.edge !== "served" && b.edge !== "unknown");
+  const retrieval = bots.filter((b) => b.tier === "retrieval");
+  const training = bots.filter((b) => b.tier !== "retrieval");
+
+  return (
+    <Paper withBorder radius="md" p="lg">
+      <Text fw={600} fz="md" mb="xs">
+        AI 爬虫探测
+      </Text>
+      <Alert color={edgeBlocked.length > 0 ? "red" : "green"} variant="light" p="xs" mb="sm">
+        <Text size="xs">
+          {edgeBlocked.length > 0
+            ? `边缘层拦截了 ${edgeBlocked.length} 个 AI 爬虫：${edgeBlocked.map((b) => b.name).join("、")}`
+            : "所有探测到的 AI 爬虫请求在边缘层均被放行"}
+        </Text>
+      </Alert>
+      {[{ label: "检索 / 引用爬虫", items: retrieval }, { label: "训练爬虫", items: training }]
+        .filter((g) => g.items.length > 0)
+        .map((g) => (
+          <Box key={g.label} mb="xs">
+            <Text size="xs" c="dimmed" mb={4}>
+              {g.label}
+            </Text>
+            <Group gap={6}>
+              {g.items.map((b) => (
+                <Tooltip key={b.name} label={botStatusText(b)} multiline maw={320} withArrow>
+                  <Badge color={botColor(b)} variant="light" radius="xl" size="sm" tt="none" style={{ cursor: "default" }}>
+                    {b.name}
+                  </Badge>
+                </Tooltip>
+              ))}
+            </Group>
+          </Box>
+        ))}
+      <Text size="xs" c="dimmed" mt={4}>
+        徽标颜色：绿色=允许且放行，橙色=robots.txt 部分屏蔽，红色=robots.txt 屏蔽或边缘拦截。悬停查看状态码。
+      </Text>
+    </Paper>
   );
 }
 

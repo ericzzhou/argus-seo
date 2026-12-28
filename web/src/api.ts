@@ -9,6 +9,10 @@ async function parse<T>(resp: Response): Promise<T> {
   return data as T;
 }
 
+export async function getHealth(): Promise<{ ok: boolean; name?: string; version?: string }> {
+  return parse<{ ok: boolean; name?: string; version?: string }>(await fetch("/api/health"));
+}
+
 export async function runAudit(payload: RunPayload): Promise<DiagnosisReport> {
   const resp = await fetch("/api/audits", {
     method: "POST",

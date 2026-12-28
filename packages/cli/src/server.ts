@@ -57,7 +57,18 @@ export interface ServerConfig {
   reportsDir?: string;
   crawlieOutDir?: string;
   crawlieBin?: string;
+  version?: string;
   ssrRenderer?: (url: string) => Promise<number | null>;
+}
+
+function readPackageVersion(): string {
+  try {
+    const here = fileURLToPath(new URL(".", import.meta.url));
+    const pkg = JSON.parse(readFileSync(path.resolve(here, "../../../package.json"), "utf8")) as { version?: string };
+    return pkg.version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
 }
 
 export function createApp(config: ServerConfig = {}): Hono {
@@ -69,10 +80,11 @@ export function createApp(config: ServerConfig = {}): Hono {
   const crawlieBin = config.crawlieBin ?? process.env.ARGUS_CRAWLIe_BIN;
   const ssrRenderer = config.ssrRenderer;
 
+  const version = config.version ?? readPackageVersion();
   const app = new Hono();
   const store = new ReportStore(reportsDir);
 
-  app.get("/api/health", (c) => c.json({ ok: true, name: "argus", version: "0.2.0" }));
+  app.get("/api/health", (c) => c.json({ ok: true, name: "argus", version }));
 
   app.get("/api/rules", (c) => c.json(RULE_POLICY));
 
