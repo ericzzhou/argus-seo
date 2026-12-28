@@ -111,15 +111,33 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
           {
+            echo "## 更新内容"
+            echo
             if [ -n "$PREV" ]; then
-              echo "## 变更"
-              echo
-              git log "${PREV}..${TAG}" --no-merges --pretty=format:"- %s（%h）" | grep -v "^- chore: release " || true
-              echo
-              echo
+              git log "${PREV}..${TAG}" --no-merges --pretty=format:"%s" | awk '
+                /^chore: release / { next }
+                {
+                  type = $0
+                  sub(/:.*/, "", type)
+                  sub(/\(.*/, "", type)
+                  msg = $0
+                  sub(/^[^:]+: /, "", msg)
+                  if (type == "feat") sec = "新功能"
+                  else if (type == "fix" || type == "style" || type == "refactor" || type == "perf") sec = "修复与优化"
+                  else sec = "其他"
+                  lines[sec] = lines[sec] "- " msg "\n"
+                }
+                END {
+                  n = split("新功能|修复与优化|其他", order, "|")
+                  for (i = 1; i <= n; i++) {
+                    sec = order[i]
+                    if (lines[sec] != "") printf "### %s\n%s\n", sec, lines[sec]
+                  }
+                }
+              '
               echo "**完整变更记录**：https://github.com/${GITHUB_REPOSITORY}/compare/${PREV}...${TAG}"
             else
-              echo "Argus desktop release ${TAG}"
+              echo "- 首次发布：Argus 桌面端（crawlie 引擎 + 中文 SEO 诊断层）"
             fi
           } > release-notes.md
           echo "----- release notes -----"

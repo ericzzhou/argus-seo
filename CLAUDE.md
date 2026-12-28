@@ -82,3 +82,28 @@ The React UI (`web/src/`) is built with Mantine 9 (`@mantine/core`, `@tabler/ico
 - ESM throughout (`"type": "module"`); relative imports in core use `.js` extensions even in `.ts` source files. Workspace packages are imported by name (`@argus/core`).
 - User-facing output is in Chinese; rule IDs and code identifiers are English.
 - README.md is the user-facing doc (Chinese) — keep it in sync when changing commands or policy.
+
+## 发布说明规范（GitHub Release Notes）
+
+每次发布 `vX.Y.Z` 时，GitHub Release 必须带发布说明，格式统一如下：
+
+```markdown
+## 更新内容
+
+### 新功能
+- 面向用户的变更说明，中文一句话，必要时用反引号标注命令/字段/规则名
+
+### 修复与优化
+- 修复或体验优化说明
+
+### 其他
+- 文档、CI、构建等不需要用户操作的变更
+
+**完整变更记录**：https://github.com/ericzzhou/argus-seo/compare/vPREV...vX.Y.Z
+```
+
+要求：
+- 标题固定为 `## 更新内容`；小节按 `### 新功能`、`### 修复与优化`、`### 其他` 顺序排列，没有内容的小节省略。
+- 每条用 `- ` 开头，写明对用户的结果，不只抄提交标题；不要包含 `chore: release` 这类发版提交。
+- 除首个版本外，结尾必须附 `**完整变更记录**` 指向 `compare/vPREV...vX.Y.Z`；首个版本省略该行。
+- 新版本由 `.github/workflows/desktop-release.yml` 按 `feat` / `fix|style|refactor|perf` / 其他提交自动归类生成初稿；手动补写或修正发布说明时必须保持上述格式。
