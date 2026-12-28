@@ -103,8 +103,19 @@ function toDiagnoseOptions(opts: CommonOptions) {
   };
 }
 
+function packageVersion(): string {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as {
+      version?: string;
+    };
+    return pkg.version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
+
 const program = new Command();
-program.name("argus").description("Argus SEO 诊断 CLI（crawlie 采集 + 中文诊断层）").version("0.1.0");
+program.name("argus").description("Argus SEO 诊断 CLI（crawlie 采集 + 中文诊断层）").version(packageVersion());
 
 addCommonOptions(program.command("check <url>").description("诊断单个 URL")).action(
   async (url: string, opts: CommonOptions) => {

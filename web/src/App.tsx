@@ -11,13 +11,7 @@ import {
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconHistory,
-  IconSearch,
-  IconSettings,
-} from "@tabler/icons-react";
+import { IconChevronLeft, IconHistory, IconSearch, IconSettings } from "@tabler/icons-react";
 import type { DiagnosisReport, RunPayload } from "./types";
 import { runAudit } from "./api";
 import { StartView } from "./views/StartView";
@@ -122,22 +116,48 @@ export default function App() {
   return (
     <AppShell navbar={{ width: collapsed ? 64 : 220, breakpoint: "xs" }} padding={0}>
       <AppShell.Navbar p={collapsed ? "xs" : "sm"}>
-        <UnstyledButton
-          onClick={() => setPhase({ name: "start" })}
+        <Group
+          gap={6}
+          wrap="nowrap"
+          justify={collapsed ? "center" : "space-between"}
           mb="md"
           px={collapsed ? 0 : "xs"}
           py={6}
-          w="100%"
         >
-          <Group gap={10} wrap="nowrap" justify={collapsed ? "center" : "flex-start"}>
-            <img src="/logo.svg" alt="Argus" width={32} height={32} style={{ display: "block", flexShrink: 0 }} />
-            {!collapsed && (
-              <Text fw={700} size="lg" lts="-0.02em">
-                Argus
-              </Text>
-            )}
-          </Group>
-        </UnstyledButton>
+          {collapsed ? (
+            <Tooltip label="展开侧栏" position="right">
+              <UnstyledButton onClick={toggleCollapsed} aria-label="展开侧栏">
+                <img src="/logo.svg" alt="Argus" width={32} height={32} style={{ display: "block", flexShrink: 0 }} />
+              </UnstyledButton>
+            </Tooltip>
+          ) : (
+            <>
+              <UnstyledButton
+                onClick={() => setPhase({ name: "start" })}
+                style={{ flex: 1, minWidth: 0 }}
+                aria-label="返回新建检查"
+              >
+                <Group gap={10} wrap="nowrap" justify="flex-start">
+                  <img src="/logo.svg" alt="Argus" width={32} height={32} style={{ display: "block", flexShrink: 0 }} />
+                  <Text fw={700} size="lg" lts="-0.02em">
+                    Argus
+                  </Text>
+                </Group>
+              </UnstyledButton>
+              <Tooltip label="收起侧栏" position="right">
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="sm"
+                  onClick={toggleCollapsed}
+                  aria-label="收起侧栏"
+                >
+                  <IconChevronLeft size={16} />
+                </ActionIcon>
+              </Tooltip>
+            </>
+          )}
+        </Group>
 
         <Stack gap={2} style={{ flex: 1 }}>
           {collapsed ? (
@@ -200,13 +220,6 @@ export default function App() {
               px="xs"
             />
           )}
-          <Group justify="center" mt={4}>
-            <Tooltip label={collapsed ? "展开侧栏" : "收起侧栏"} position="right">
-              <ActionIcon variant="subtle" color="gray" onClick={toggleCollapsed} aria-label="收起侧栏">
-                {collapsed ? <IconChevronRight size={16} /> : <IconChevronLeft size={16} />}
-              </ActionIcon>
-            </Tooltip>
-          </Group>
         </Stack>
       </AppShell.Navbar>
 
