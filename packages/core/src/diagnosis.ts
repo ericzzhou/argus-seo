@@ -8,6 +8,7 @@ import type {
   CrawlieIssue,
   CrawliePage,
   CrawlieRaw,
+  CrawlieRedirectHop,
   CrawlOptions,
   DiagnoseOptions,
   DiagnosisIssue,
@@ -259,6 +260,34 @@ function diagnosePage(
   const out: DiagnosisIssue[] = [];
   const consumed = new Set<string>();
 
+  // 重定向链：把每一跳（来源 → 目标 + 状态码）列出来，并给出可直接落地的合并方式
+  const redirectChainIssue = active.find((i) => i.rule === "redirect-chain");
+  if (redirectChainIssue) {
+    consumed.add("redirect-chain");
+    const chain = (page.redirectChain ?? []) as CrawlieRedirectHop[];
+    const finalUrl = page.finalUrl || chain[chain.length - 1]?.to || "";
+    const evidence: string[] = [];
+    for (const hop of chain) {
+      if (!hop?.from && !hop?.to) continue;
+      evidence.push(`${hop.from ?? "?"} → ${hop.to ?? "?"}（HTTP ${hop.status ?? "?"}）`);
+    }
+    if (chain.length > 0) {
+      evidence.push(`共 ${chain.length} 跳，最终页：${finalUrl || url}`);
+    } else {
+      evidence.push(redirectChainIssue.detail || "存在多次跳转");
+    }
+    const firstFrom = chain[0]?.from || url;
+    let fix = "合并重定向，保证入口 URL 最多 1 跳到达最终页";
+    if (firstFrom && finalUrl) {
+      const skipped = chain.slice(0, -1).map((h) => h?.to).filter(Boolean);
+      fix =
+        skipped.length > 0
+          ? `让入口 ${firstFrom} 直接 301 到最终页 ${finalUrl}，跳过中间地址 ${skipped.join("、")}；同时把站内链接、导航、sitemap 等改为直接指向最终页`
+          : `让入口 ${firstFrom} 直接 301 到最终页 ${finalUrl}，并把站内链接改为直接指向最终页`;
+    }
+    out.push({ level: "warn", title: "重定向链", evidence, fix });
+  }
+
   // 带 URL 参数的非分页变种（track / utm / display banner 参数等）canonical 指向去掉参数后的干净 URL，属于正确处理
   const parsedUrl = (() => {
     try {
@@ -304,21 +333,49 @@ function diagnosePage(
   const schemaRec = active.filter((i) => i.rule === "schema-missing-recommended");
   if (schemaRec.length > 0) {
     consumed.add("schema-missing-recommended");
-    const grouped = new Map<string, number>();
+    const groups = new Map<string, { type: string; fields: string[]; count: number }>();
     for (const i of schemaRec) {
-      const d = i.detail ?? "未知字段";
-      grouped.set(d, (grouped.get(d) ?? 0) + 1);
+      const d = (i.detail ?? "未知字段").trim();
+      const m = d.match(/^(.+?):\s*missing\s+(.+)$/i);
+      const type = m ? m[1].trim() : "未知类型";
+      const fields = m
+        ? m[2]
+            .split(/,\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [d];
+      const key = `${type}|${[...fields].sort().join(",")}`;
+      const cur = groups.get(key) ?? { type, fields, count: 0 };
+      cur.count += 1;
+      groups.set(key, cur);
     }
-    const evidence = [...grouped.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
-      .map(([d, n]) => `${d} ×${n}`);
-    if (grouped.size > 8) evidence.push(`另有 ${grouped.size - 8} 类`);
+    const entries = [...groups.values()].sort((a, b) => b.count - a.count);
+    const typeCount = new Set(entries.map((e) => e.type)).size;
+    const evidence = entries.slice(0, 8).map((g) => `${g.type} ×${g.count}：缺少 ${g.fields.join("、")}`);
+    if (entries.length > 8) evidence.push(`另有 ${entries.length - 8} 类`);
+
+    const fieldHints: Record<string, string> = {
+      review: "review 仅在页面有真实用户评价时补，不要编造",
+      worstRating: "worstRating 补最低分（通常为 1）",
+      bestRating: "bestRating 补最高分（通常为 5）",
+      logo: "logo 补绝对 https 图片地址",
+      sameAs: "sameAs 补官网、社媒等权威主页链接",
+      contactPoint: "contactPoint 补客服联系方式",
+      url: "Offer 的 url 补商品干净 URL",
+      priceValidUntil: "priceValidUntil 补价格有效期",
+    };
+    const allFields = [...new Set(entries.flatMap((e) => e.fields))];
+    const hints = allFields.map((f) => fieldHints[f] ?? `${f} 参考 Google 结构化数据推荐字段说明补齐`);
+    const repeated = entries.filter((e) => e.count > 1);
+    let fix = `推荐字段非必填、不影响收录，按需补齐可提升富结果展示完整度：${hints.join("；")}`;
+    if (repeated.length > 0) {
+      fix += `。同类节点重复出现（如列表页多个商品），建议改一处模板或集中定义一个主节点后用 @id 引用，一次修复多处`;
+    }
     out.push({
       level: "advice",
-      title: `结构化数据缺少推荐字段（${schemaRec.length} 处）`,
+      title: `结构化数据缺少推荐字段（${typeCount} 类节点，共 ${schemaRec.length} 处）`,
       evidence,
-      fix: "推荐字段非必填，按富结果展示需要取舍；优先补 Offer url、Organization logo 等有实际展示价值的字段",
+      fix,
     });
   }
 

@@ -46,6 +46,13 @@ export interface DiagnosisReport {
   crawlieAgent?: unknown;
 }
 
+export interface CrawlieRedirectHop {
+  from?: string;
+  to?: string;
+  status?: number;
+  [key: string]: unknown;
+}
+
 export interface CrawliePage {
   url?: string;
   finalUrl?: string;
@@ -60,7 +67,7 @@ export interface CrawliePage {
   invalidJsonld?: number;
   schemaTypes?: string[];
   schemaValidations?: unknown[];
-  redirectChain?: unknown[];
+  redirectChain?: CrawlieRedirectHop[];
   [key: string]: unknown;
 }
 

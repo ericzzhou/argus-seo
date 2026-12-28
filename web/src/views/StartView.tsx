@@ -94,7 +94,7 @@ export function StartView({ onStart, initial }: { onStart: (p: RunPayload) => vo
           输入 URL，拿到结论。
         </Title>
         <Text c="dimmed" maw={560} lh={1.65}>
-          crawlie 负责抓取和通用检查，Argus 把结果整理成中文诊断：结论 → 需要关注 → 已通过。
+          粘贴页面 URL，检查抓取与索引、结构化数据、正文渲染、canonical 等常见 SEO 问题，按严重程度给出中文修复建议；已通过项也会记录，方便复查。
         </Text>
       </Stack>
 
